@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use byteflow::supplement::{
     install_supplement_door, supplement_attach, supplement_detach, supplement_enter,
-    TAG_SUPP_FOLLOW, TAG_SUPP_REJECT, TAG_SUPP_REPLACE,
+    SUPPLEMENT_SLOTS, TAG_SUPP_FOLLOW, TAG_SUPP_REJECT, TAG_SUPP_REPLACE,
 };
 use byteflow::{
-    std_native_table, FlowHandle, FlowOutcome, Program, Runtime, RuntimeConfig, Value,
+    std_native_table, CapTarget, FlowHandle, FlowOutcome, Program, Runtime, RuntimeConfig, Value,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -49,6 +49,26 @@ fn reply_follow(program: &mut Program, name: &str) -> u32 {
         let payload = f.hop_payload(msg);
         f.send_reply(msg, i32::from(TAG_SUPP_FOLLOW), payload);
         f.jump(again);
+    })
+}
+
+fn reply_increment(program: &mut Program, name: &str) -> u32 {
+    program.function(name, 0, |f| {
+        let again = f.label();
+        f.bind(again);
+        let msg = f.receive();
+        let payload = f.hop_payload(msg);
+        f.add_imm(payload, 1);
+        f.send_reply(msg, i32::from(TAG_SUPP_REPLACE), payload);
+        f.jump(again);
+    })
+}
+
+fn exit_on_message(program: &mut Program) -> u32 {
+    program.function("exit-on-judge", 0, |f| {
+        let _msg = f.receive();
+        let code = f.load_i32(0);
+        f.exit(code);
     })
 }
 
@@ -270,5 +290,127 @@ fn reject_stops_before_the_owner() -> TestResult {
     let fields = record(completed(&handle)?)?;
     assert_eq!(as_int(&fields[0])?, i64::from(TAG_SUPP_REJECT));
     assert_eq!(as_int(&fields[1])?, 5);
+    Ok(())
+}
+
+#[test]
+fn dead_supplement_rejects_and_skips_the_rest() -> TestResult {
+    let mut program = Program::new("dead");
+    let owner_fn = owner(&mut program);
+    let dying = exit_on_message(&mut program);
+    let later = reply_const(&mut program, "later", TAG_SUPP_REPLACE, 20);
+    let door_fn = install_supplement_door(&mut program, NAME)?;
+    let client = program.function("client", 3, |f| {
+        let door = f.reg(0);
+        let cap_a = f.reg(1);
+        let cap_b = f.reg(2);
+        let zero = f.load_i32(0);
+        let one = f.load_i32(1);
+        let _ack = supplement_attach(f, door, zero, cap_a);
+        let _ack = supplement_attach(f, door, one, cap_b);
+        let five = f.load_i32(5);
+        let reply = supplement_enter(f, door, five);
+        let tag = f.hop_tag(reply);
+        let body = f.hop_payload(reply);
+        let packed = pack(f, &[tag, body]);
+        f.return_(packed);
+    });
+    let chunk = program.build();
+    let door = spawn_door(chunk, door_fn, owner_fn)?;
+    let flow_a = door.rt.spawn(dying, &[])?;
+    let flow_b = door.rt.spawn(later, &[])?;
+    let cap_a = door.rt.mint_cap(flow_a.id())?;
+    let cap_b = door.rt.mint_cap(flow_b.id())?;
+    let handle = door.rt.spawn(
+        client,
+        &[Value::Cap(door.cap), Value::Cap(cap_a), Value::Cap(cap_b)],
+    )?;
+    let fields = record(completed(&handle)?)?;
+    assert_eq!(as_int(&fields[0])?, i64::from(TAG_SUPP_REJECT));
+    assert_eq!(as_int(&fields[1])?, 5);
+    Ok(())
+}
+
+#[test]
+fn eighth_slot_counts_and_the_ninth_is_rejected() -> TestResult {
+    let mut program = Program::new("full");
+    let owner_fn = owner(&mut program);
+    let step = reply_increment(&mut program, "step");
+    let door_fn = install_supplement_door(&mut program, NAME)?;
+    let client = program.function("client", 2, |f| {
+        let door = f.reg(0);
+        let cap = f.reg(1);
+        let zero = f.load_i32(0);
+        let detached = supplement_detach(f, door, zero);
+        let early = f.hop_tag(detached);
+        let n = f.load_i32(0);
+        let limit = f.load_i32(SUPPLEMENT_SLOTS as i32);
+        f.while_lt(n, limit, |f| {
+            let _ack = supplement_attach(f, door, n, cap);
+            f.add_imm(n, 1);
+        });
+        let attached = supplement_attach(f, door, n, cap);
+        let ninth = f.hop_tag(attached);
+        let five = f.load_i32(5);
+        let entered = supplement_enter(f, door, five);
+        let body = f.hop_payload(entered);
+        let packed = pack(f, &[early, ninth, body]);
+        f.return_(packed);
+    });
+    let chunk = program.build();
+    let door = spawn_door(chunk, door_fn, owner_fn)?;
+    let step_flow = door.rt.spawn(step, &[])?;
+    let step_cap = door.rt.mint_cap(step_flow.id())?;
+    let handle = door
+        .rt
+        .spawn(client, &[Value::Cap(door.cap), Value::Cap(step_cap)])?;
+    let fields = record(completed(&handle)?)?;
+    assert_eq!(as_int(&fields[0])?, i64::from(TAG_SUPP_REJECT));
+    assert_eq!(as_int(&fields[1])?, i64::from(TAG_SUPP_REJECT));
+    // Eight increments plus the owner's +1.
+    assert_eq!(as_int(&fields[2])?, 5 + SUPPLEMENT_SLOTS as i64 + 1);
+    Ok(())
+}
+
+#[test]
+fn killing_the_door_sweeps_its_name_and_the_caps_it_holds() -> TestResult {
+    let mut program = Program::new("kill");
+    let owner_fn = owner(&mut program);
+    let follow = reply_follow(&mut program, "follow");
+    let door_fn = install_supplement_door(&mut program, NAME)?;
+    let client = program.function("client", 2, |f| {
+        let door = f.reg(0);
+        let cap = f.reg(1);
+        let zero = f.load_i32(0);
+        let ack = supplement_attach(f, door, zero, cap);
+        let tag = f.hop_tag(ack);
+        f.return_(tag);
+    });
+    let chunk = program.build();
+    let door = spawn_door(chunk, door_fn, owner_fn)?;
+    let supp = door.rt.spawn(follow, &[])?;
+    let supp_cap = door.rt.mint_cap(supp.id())?;
+    let handle = door
+        .rt
+        .spawn(client, &[Value::Cap(door.cap), Value::Cap(supp_cap)])?;
+    assert_eq!(as_int(&completed(&handle)?)?, i64::from(TAG_SUPP_FOLLOW));
+    let held = door.rt.attest_capabilities(door.handle.id())?;
+    assert!(held
+        .grants
+        .iter()
+        .any(|grant| grant.target == CapTarget::Flow(supp.id().as_u64())));
+    let supp_before = door.rt.attest_capabilities(supp.id())?;
+    assert!(!supp_before.grants.is_empty());
+
+    door.rt.kill(door.handle.id())?;
+    assert!(
+        door.handle.join_timeout(Duration::from_secs(2)).is_some(),
+        "door did not stop after kill"
+    );
+    assert!(door.rt.whereis(NAME)?.is_none());
+    let after = door.rt.attest_capabilities(door.handle.id())?;
+    assert!(after.grants.is_empty());
+    let supp_after = door.rt.attest_capabilities(supp.id())?;
+    assert!(!supp_after.grants.is_empty());
     Ok(())
 }
