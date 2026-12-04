@@ -22,6 +22,7 @@
 //! | [`QuotaConfig`] / [`FlowQuota`] | Per-flow CPU / heap / spawn-send budgets |
 //! | [`Supervisor`] | OTP strategies (`OneForOne` / `OneForAll` / `RestForOne`) |
 //! | [`std_native_table`] | `print`, `now_ms`, `make_msg` (3-arg), `msg_*`, `msg_reply_cap` |
+//! | [`install_supplement_door`] | Door flow: up to eight supplement Caps judged before an owner |
 //!
 //! # Atomic Hop (messaging contract)
 //!
@@ -347,6 +348,11 @@ pub use scheduler::{
     SecurityCountersSnapshot, SecurityEvent, SendError, SpawnError, Supervisor, SupervisorConfig,
     ThreadedHostAwait, WaitEpoch, DEFAULT_MAX_PENDING_BYTES, DEFAULT_MAX_PENDING_HOPS,
     DEFAULT_QUANTUM,
+};
+pub use supplement::{
+    install_supplement_door, supplement_attach, supplement_detach, supplement_enter,
+    SupplementError, SUPPLEMENT_SLOTS, TAG_SUPP_ATTACH, TAG_SUPP_DELIVER, TAG_SUPP_DETACH,
+    TAG_SUPP_ENTER, TAG_SUPP_FOLLOW, TAG_SUPP_JUDGE, TAG_SUPP_REJECT, TAG_SUPP_REPLACE,
 };
 pub use transport::{
     read_wire_frame, recv_wire_frame_udp, resolve_hop_peer, send_wire_frame_udp, spawn_tcp_inbound,
