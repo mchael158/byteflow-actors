@@ -217,6 +217,7 @@ pub mod output;
 pub mod prng;
 pub mod samples;
 pub mod scheduler;
+pub mod supplement;
 pub mod transport;
 pub mod vm;
 
