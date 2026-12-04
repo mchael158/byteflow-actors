@@ -4,6 +4,8 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+## [0.9.27] — 2026-12-04
+
 ### Added
 
 - **Supplement chain:** `install_supplement_door` adds a door flow that
