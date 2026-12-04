@@ -4,6 +4,16 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Supplement chain:** `install_supplement_door` adds a door flow that
+  judges an ordered chain of up to eight supplement Caps before an owner.
+  Callers `Ask` with `TAG_SUPP_ENTER`, `TAG_SUPP_ATTACH`, and
+  `TAG_SUPP_DETACH`. A supplement answers `TAG_SUPP_FOLLOW`,
+  `TAG_SUPP_REJECT`, or `TAG_SUPP_REPLACE`. A supplement that exits fails
+  closed (`TAG_SUPP_REJECT`) and the owner is not asked. Killing the door
+  sweeps its registry name and revokes the Caps the door holds.
+
 ## [0.9.26] — 2026-11-24
 
 ### Fixed
