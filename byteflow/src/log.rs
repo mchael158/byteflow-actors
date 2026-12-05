@@ -15,11 +15,30 @@
 //! BYTEFLOW_LOG=debug / 2                → also park, deliver queued/handoff
 //! ```
 //!
+//! # `tracing` integration
+//!
+//! With the optional `tracing` feature, every diagnostic is also emitted as a
+//! [`tracing`](https://docs.rs/tracing) event with target `byteflow` (INFO or
+//! DEBUG), independent of `BYTEFLOW_LOG`. Filter it like any other target,
+//! e.g. `RUST_LOG=byteflow=debug` with `tracing-subscriber`. The default build
+//! does not depend on `tracing`.
+//!
+//! # Cost when disabled
+//!
+//! Call sites pass `format_args!(..)`, not `format!(..)`: nothing is
+//! formatted or allocated unless stderr, a [`LogSink`] or a `tracing`
+//! subscriber will actually receive the line. Message delivery logs on every
+//! hop, so this keeps the hot path allocation-free.
+//!
 //! # Lazy init
 //!
 //! The level is read from the environment once (first call) and cached in
 //! atomics. That avoids re-parsing `std::env` on every send in a hot worker
 //! loop. Tests can override via [`set_level_for_tests`].
+
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -68,18 +87,43 @@ pub fn set_level_for_tests(level: u8) {
 /// INFO-level line when [`BYTEFLOW_LOG`](crate::log) is at least `info`.
 #[inline]
 pub fn info(msg: impl std::fmt::Display) {
-    if level() >= INFO {
-        eprintln!("[{}] byteflow INFO  {}", stamp_ms(), msg);
-    }
+    forward(None, INFO, "INFO ", msg);
 }
 
 /// DEBUG-level line when [`BYTEFLOW_LOG`](crate::log) is `debug`.
 #[inline]
 pub fn debug(msg: impl std::fmt::Display) {
-    if level() >= DEBUG {
-        eprintln!("[{}] byteflow DEBUG {}", stamp_ms(), msg);
+    forward(None, DEBUG, "DEBUG", msg);
+}
+
+/// Is a `tracing` subscriber interested in this level for target `byteflow`?
+#[cfg(feature = "tracing")]
+fn tracing_enabled(min: u8) -> bool {
+    if min >= DEBUG {
+        tracing::enabled!(target: "byteflow", tracing::Level::DEBUG)
+    } else {
+        tracing::enabled!(target: "byteflow", tracing::Level::INFO)
     }
 }
+
+#[cfg(not(feature = "tracing"))]
+#[inline(always)]
+fn tracing_enabled(_min: u8) -> bool {
+    false
+}
+
+#[cfg(feature = "tracing")]
+fn emit_tracing(min: u8, msg: &dyn std::fmt::Display) {
+    if min >= DEBUG {
+        tracing::debug!(target: "byteflow", "{msg}");
+    } else {
+        tracing::info!(target: "byteflow", "{msg}");
+    }
+}
+
+#[cfg(not(feature = "tracing"))]
+#[inline(always)]
+fn emit_tracing(_min: u8, _msg: &dyn std::fmt::Display) {}
 
 /// A collector refused or dropped one diagnostic line.
 ///
@@ -119,6 +163,14 @@ fn forward(
     msg: impl std::fmt::Display,
 ) {
     let show = level() >= min;
+    let traced = tracing_enabled(min);
+    if !show && sink.is_none() && !traced {
+        // Common case: nobody listens, so `msg` is never formatted.
+        return;
+    }
+    if traced {
+        emit_tracing(min, &msg);
+    }
     if !show && sink.is_none() {
         return;
     }
