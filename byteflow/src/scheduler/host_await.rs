@@ -15,6 +15,10 @@
 //! The bridge itself must return quickly from [`HostAwaitBridge::submit`];
 //! heavy work belongs on a host thread / Tokio task outside this crate.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -551,7 +555,7 @@ impl HostAwaitFailures {
 ///
 /// The flow itself stays on a worker or in its mailbox. This table only
 /// records the ticket so completion and cancellation compete for one removal.
-pub struct HostAwaitIndex {
+pub(crate) struct HostAwaitIndex {
     inner: Mutex<HostAwaitInner>,
     max: usize,
 }
@@ -564,7 +568,7 @@ struct HostAwaitInner {
 
 impl HostAwaitIndex {
     /// `max_host_awaits == 0` → unlimited.
-    pub fn new(max_host_awaits: u32) -> Self {
+    pub(crate) fn new(max_host_awaits: u32) -> Self {
         Self::with_next(max_host_awaits, 1)
     }
 
@@ -579,7 +583,7 @@ impl HostAwaitIndex {
         }
     }
 
-    pub fn register(
+    pub(crate) fn register(
         &self,
         flow: FlowId,
         op: HostAwaitOp,
@@ -610,7 +614,7 @@ impl HostAwaitIndex {
     }
 
     /// Removes the ticket once. `None` means it was already completed or cancelled.
-    pub fn take_ticket(&self, ticket: u64) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn take_ticket(&self, ticket: u64) -> Result<Option<FlowId>, RuntimeError> {
         let mut entries = sync_lock::lock(&self.inner, "HostAwaitIndex::take_ticket")?;
         let Some(entry) = entries.by_ticket.remove(&ticket) else {
             return Ok(None);
@@ -624,7 +628,7 @@ impl HostAwaitIndex {
 
     /// Cancels every ticket of `flow`. The caller notifies the host after
     /// this returns, so the bridge does not run under the registry lock.
-    pub fn cancel_flow(&self, flow: FlowId) -> Result<Vec<CancelledAwait>, RuntimeError> {
+    pub(crate) fn cancel_flow(&self, flow: FlowId) -> Result<Vec<CancelledAwait>, RuntimeError> {
         let mut entries = sync_lock::lock(&self.inner, "HostAwaitIndex::cancel_flow")?;
         Ok(take_flow_ids(&mut entries, flow))
     }
@@ -646,7 +650,7 @@ impl HostAwaitIndex {
     }
 
     #[cfg(test)]
-    pub fn outstanding(&self) -> Result<usize, RuntimeError> {
+    pub(crate) fn outstanding(&self) -> Result<usize, RuntimeError> {
         let entries = sync_lock::lock(&self.inner, "HostAwaitIndex::outstanding")?;
         Ok(entries.by_ticket.len())
     }
