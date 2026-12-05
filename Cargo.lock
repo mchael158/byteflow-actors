@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "byteflow-actors"
-version = "0.9.27"
+version = "0.9.28"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",

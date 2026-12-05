@@ -4,6 +4,8 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+## [0.9.28] — 2026-12-05
+
 ### Fixed
 
 - **Scheduler (soundness):** the work-stealing run queue no longer has
@@ -14,6 +16,10 @@ All notable changes to **byteflow-actors** are documented here.
   of the already-boxed flows: the speculative read is an atomic load and a
   losing stealer never turns the pointer back into a `Box`. No extra
   allocation. Covered by loom model checking and Miri in CI.
+- **Docs:** the READMEs and the VM-safety guide state that `unsafe` also
+  lives in the Chase-Lev run queue. The crate README documents the
+  supplement chain and that diagnostics are formatted only when a listener
+  will receive them.
 
 ### Changed
 

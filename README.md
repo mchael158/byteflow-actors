@@ -13,7 +13,10 @@ a fixed number of instructions, and can crash without taking anything else
 down. Supervisors restart what dies. A sandbox caps CPU, memory, spawns and
 messages per flow, and capabilities decide which flow may talk to which.
 
-It is one crate with one dependency (`getrandom`) and `#![deny(unsafe_code)]`.
+It is one crate with one default dependency (`getrandom`) and
+`#![deny(unsafe_code)]`. `unsafe` is confined to the Chase-Lev run queue and,
+behind the `jit` feature, the Cranelift backend. Every block says why it is
+sound.
 You describe flows in Rust with a small builder, and they compile to verified
 bytecode:
 
@@ -222,6 +225,7 @@ Criterion benches live in [`byteflow/benches/`](byteflow/benches).
 | Scheduler | M:N work-stealing workers, bounded mailboxes, timer wheel, links, monitors, registry |
 | Supervision | OTP strategies `OneForOne` / `OneForAll` / `RestForOne`, restart intensity |
 | Security | Capabilities, quotas, trust levels, attestation, audit counters |
+| Supplement chain | Door flow: up to eight Caps judge a value before an owner |
 | JIT (optional) | Cranelift trace compiler for hot loops |
 | CLI | `byteflow run / verify / disasm / asm / pack / demo` |
 

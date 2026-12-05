@@ -42,7 +42,7 @@ mod hop;
 use self::delivery::*;
 use self::hop::*;
 pub(crate) use self::hop::{
-    authenticate_host_outgoing_message, mint_host_request_id, reissue_caps_from_host,
+    authenticate_host_outgoing_message, mint_host_request_id,
 };
 
 thread_local! {

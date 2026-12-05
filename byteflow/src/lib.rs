@@ -197,6 +197,14 @@
 //! - [`docs::vm_safety`] — trust boundary: `verify` vs per-step `Fault`
 //! - [`docs::host_await`] — HostAwait async bridge (host ↔ flow, std-only)
 //!
+//! # Diagnostics
+//!
+//! Scheduler lines go through [`log`]. A call site passes `format_args!`,
+//! so nothing is formatted or allocated unless `BYTEFLOW_LOG`, a
+//! [`LogSink`], or — with the optional `tracing` feature — a `tracing`
+//! subscriber will receive the line. Those events use the target `byteflow`.
+//! The default build does not depend on `tracing`.
+//!
 //! # What this is *not*
 //!
 //! - Not a replacement for Tokio / async Rust (no `.await` IO loop; use [`HostAwaitBridge`])

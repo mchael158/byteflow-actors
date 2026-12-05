@@ -13,7 +13,10 @@ a fixed number of instructions, and can crash without taking anything else
 down. Supervisors restart what dies. A sandbox caps CPU, memory, spawns and
 messages per flow, and capabilities decide which flow may talk to which.
 
-It is one crate with one dependency (`getrandom`) and `#![deny(unsafe_code)]`.
+It is one crate with one default dependency (`getrandom`) and
+`#![deny(unsafe_code)]`. `unsafe` is confined to the Chase-Lev run queue and,
+behind the `jit` feature, the Cranelift backend. Every block says why it is
+sound.
 You describe flows in Rust with a small builder, and they compile to verified
 bytecode:
 
@@ -222,6 +225,7 @@ Criterion benches live in [`benches/`](benches).
 | Scheduler | M:N work-stealing workers, bounded mailboxes, timer wheel, links, monitors, registry |
 | Supervision | OTP strategies `OneForOne` / `OneForAll` / `RestForOne`, restart intensity |
 | Security | Capabilities, quotas, trust levels, attestation, audit counters |
+| Supplement chain | Door flow: up to eight Caps judge a value before an owner |
 | JIT (optional) | Cranelift trace compiler for hot loops |
 | CLI | `byteflow run / verify / disasm / asm / pack / demo` |
 
@@ -247,10 +251,14 @@ are rendered on docs.rs and tested where they contain code:
 The package on crates.io is `byteflow-actors`. The library is imported as
 `byteflow` (`use byteflow::...`).
 
-- `#![deny(unsafe_code)]`. The `jit` feature allows `unsafe` only inside the
-  Cranelift backend.
+- `#![deny(unsafe_code)]`. `unsafe` is confined to the Chase-Lev run queue
+  and, with the `jit` feature, the Cranelift backend. Every block has a
+  `// SAFETY:` comment.
 - Default dependency: [`getrandom`](https://docs.rs/getrandom), for `CapId`.
-  Cranelift is optional, behind `jit`.
+  Cranelift is optional, behind `jit`. Diagnostics are formatted only when
+  `BYTEFLOW_LOG` or a `LogSink` will receive them. `--features tracing`
+  also emits them as [`tracing`](https://docs.rs/tracing) events with target
+  `byteflow`.
 - A panic inside a flow stays on the worker boundary. Malformed bytecode
   produces a `Fault` on that flow.
 - Natives must not block, because they run on a worker thread.
@@ -275,6 +283,10 @@ The package on crates.io is `byteflow-actors`. The library is imported as
   (v5 scalars, v6 lists, v7 maps, v8 records). `decode` accepts all four.
 - Remote: `encode_frame` / `decode_frame` / `deliver_frame`, an optional
   transactional `remote_dedup_window`, and a bridge via `DistributionConfig`.
+- A supplement chain is a door flow (`install_supplement_door`): up to eight
+  supplement Caps judge a value before an owner. Callers `Ask` the door with
+  `TAG_SUPP_ENTER`, `TAG_SUPP_ATTACH`, and `TAG_SUPP_DETACH`. The door answers
+  `TAG_SUPP_FOLLOW` or `TAG_SUPP_REJECT`.
 
 Collecting a result without blocking forever:
 
