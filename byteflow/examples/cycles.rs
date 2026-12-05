@@ -31,6 +31,9 @@ fn add_chunk() -> Chunk {
 #[cfg(target_arch = "x86_64")]
 fn tsc() -> u64 {
     // The fences keep the counter read on either side of `Vm::run`.
+    // SAFETY: `lfence` needs SSE2 and `rdtsc` is unconditional; both are part
+    // of the x86_64 baseline this function is compiled for. Neither touches
+    // memory.
     unsafe {
         std::arch::x86_64::_mm_lfence();
         let cycles = std::arch::x86_64::_rdtsc();
