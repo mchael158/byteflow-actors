@@ -1,3 +1,7 @@
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 /// Per-mailbox counters (Relaxed atomics would over-synchronize a hot
 /// inbox). Updated only while the mailbox mutex is held — same critical
 /// section as enqueue / park — then copied out for host scrapes.

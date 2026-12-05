@@ -29,6 +29,10 @@
 //!
 //! See `docs/mailbox.md`.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 mod capacity;
 mod metrics;
 mod policy;
