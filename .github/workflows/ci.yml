@@ -49,6 +49,9 @@ jobs:
       - name: Clippy (jit)
         run: cargo clippy --workspace --all-targets --features jit --locked --offline -- -D warnings
 
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+
       - name: Test (std)
         run: cargo test --workspace --locked --offline
 
@@ -60,6 +63,9 @@ jobs:
 
       - name: Examples (jit)
         run: cargo build --examples --features jit --locked --offline
+
+      - name: Test (all features)
+        run: cargo test --workspace --all-features --locked --offline
 
       - name: Compile Criterion benches
         run: cargo bench --workspace --no-run --locked --offline
@@ -126,3 +132,162 @@ jobs:
           cargo run --locked --bin byteflow -- pack ping-pong target/ping_pong.bf
           cargo run --locked --bin byteflow -- verify target/ping_pong.bf
           cargo run --locked --example untrusted
+
+  # The only hand-written `unsafe` outside the JIT is the lock-free run queue.
+  # Loom model-checks its interleavings; Miri checks the real tests for data
+  # races, invalid values and leaks. (ThreadSanitizer is deliberately absent:
+  # it does not model standalone `atomic::fence`, which Chase-Lev relies on,
+  # so it reports false positives there.)
+  unsafe-verification:
+    name: loom · miri (run queue)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NIGHTLY: nightly-2026-12-04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust 1.99.1
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # 2026-10-16
+        with:
+          toolchain: "1.99.1"
+
+      - name: Install pinned nightly with Miri
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # 2026-10-16
+        with:
+          toolchain: ${{ env.NIGHTLY }}
+          components: miri, rust-src
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Loom model checking
+        env:
+          RUSTFLAGS: --cfg loom
+          CARGO_TARGET_DIR: target/loom
+        run: cargo +1.99.1 test -p byteflow-actors --lib --release --locked loom_
+
+      - name: Miri (run queue, three seeds)
+        env:
+          CARGO_TARGET_DIR: target/miri
+        run: |
+          for seed in 1 2 3; do
+            MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-seed=$seed" \
+              cargo +"$NIGHTLY" miri test -p byteflow-actors --lib --locked scheduler::runqueue
+          done
+
+  supply-chain:
+    name: cargo-deny (advisories · licenses · bans · sources)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-deny
+
+      - name: cargo deny check
+        run: cargo deny --locked check
+
+  api:
+    name: public API snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NIGHTLY: nightly-2026-12-04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned nightly (rustdoc JSON)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # 2026-10-16
+        with:
+          toolchain: ${{ env.NIGHTLY }}
+
+      - name: Install cargo-public-api
+        uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-public-api
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      # Any change to the public surface shows up as a diff of this file in
+      # the PR. Regenerate with the command in CONTRIBUTING.md.
+      - name: Compare with byteflow/public-api.txt
+        run: |
+          cargo +"$NIGHTLY" public-api -p byteflow-actors --all-features -sss > "$RUNNER_TEMP/api.txt"
+          if ! diff -u byteflow/public-api.txt "$RUNNER_TEMP/api.txt"; then
+            echo "::error::Public API changed. Update byteflow/public-api.txt (see CONTRIBUTING.md) and note it in CHANGELOG.md."
+            exit 1
+          fi
+
+  semver:
+    name: semver-checks vs crates.io
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fails when the PR breaks the public API without the version bump
+      # SemVer requires (0.x: a minor bump).
+      - name: cargo semver-checks
+        uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
+        with:
+          package: byteflow-actors
+          feature-group: all-features
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust 1.99.1
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # 2026-10-16
+        with:
+          toolchain: "1.99.1"
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Measure
+        run: |
+          cargo llvm-cov --workspace --all-features --locked --lcov --output-path lcov.info
+          {
+            echo '### Line coverage'
+            echo '```'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload lcov
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lcov
+          path: lcov.info
+          retention-days: 14
