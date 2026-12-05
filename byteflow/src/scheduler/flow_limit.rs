@@ -17,7 +17,7 @@ pub(crate) struct FlowLimit {
 }
 
 impl FlowLimit {
-    pub fn new(max_flows: u32) -> Self {
+    pub(crate) fn new(max_flows: u32) -> Self {
         FlowLimit {
             live: AtomicUsize::new(0),
             max: max_flows as usize,
@@ -25,7 +25,7 @@ impl FlowLimit {
     }
 
     /// Reserve one live slot. Fail closed if `max != 0` and already at cap.
-    pub fn try_reserve(&self) -> Result<(), SpawnError> {
+    pub(crate) fn try_reserve(&self) -> Result<(), SpawnError> {
         loop {
             let current = self.live.load(Ordering::Acquire);
             if self.max != 0 && current >= self.max {
@@ -47,7 +47,7 @@ impl FlowLimit {
     }
 
     /// Release one reserved slot (finalize or aborted spawn).
-    pub fn release(&self) {
+    pub(crate) fn release(&self) {
         // A CAS loop rather than `fetch_update` / `try_update`: the first is
         // deprecated on current Rust, the second is too new for the MSRV.
         let mut cur = self.live.load(Ordering::Acquire);
@@ -61,16 +61,16 @@ impl FlowLimit {
         }
     }
 
-    pub fn reserved_live(&self) -> usize {
+    pub(crate) fn reserved_live(&self) -> usize {
         self.live.load(Ordering::Acquire)
     }
 
-    pub fn max_flows(&self) -> u32 {
+    pub(crate) fn max_flows(&self) -> u32 {
         self.max as u32
     }
 
     #[cfg(test)]
-    pub fn live(&self) -> usize {
+    pub(crate) fn live(&self) -> usize {
         self.reserved_live()
     }
 }
