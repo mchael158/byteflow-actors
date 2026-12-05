@@ -1,3 +1,7 @@
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Runtime-wide counters (design notes §26). Every field is a plain
