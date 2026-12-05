@@ -8,6 +8,10 @@
 //! Entries are swept when the **target** flow exits ([`Registry::unregister_flow`]).
 //! A revoked Cap cannot be registered; lookup after exit returns `None`.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 
 use super::error::{LifecycleError, RuntimeError};
@@ -41,20 +45,20 @@ struct Entry {
     flow: FlowId,
 }
 
-pub struct Registry {
+pub(super) struct Registry {
     by_name: HashMap<RegistryName, Entry>,
     by_flow: HashMap<FlowId, Vec<RegistryName>>,
 }
 
 impl Registry {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             by_name: HashMap::with_capacity(64),
             by_flow: HashMap::with_capacity(32),
         }
     }
 
-    pub fn register(
+    pub(super) fn register(
         &mut self,
         name: RegistryName,
         cap: CapId,
@@ -72,19 +76,19 @@ impl Registry {
     }
 
     #[inline]
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.by_name.len()
     }
 
-    pub fn whereis(&self, name: &str) -> Option<CapId> {
+    pub(super) fn whereis(&self, name: &str) -> Option<CapId> {
         self.by_name.get(&RegistryName::from(name)).map(|e| e.cap)
     }
 
-    pub fn target(&self, name: &str) -> Option<FlowId> {
+    pub(super) fn target(&self, name: &str) -> Option<FlowId> {
         self.by_name.get(&RegistryName::from(name)).map(|e| e.flow)
     }
 
-    pub fn unregister(&mut self, name: &str) -> bool {
+    pub(super) fn unregister(&mut self, name: &str) -> bool {
         let key = RegistryName::from(name);
         match self.by_name.remove(&key) {
             Some(entry) => {
@@ -101,7 +105,7 @@ impl Registry {
     }
 
     /// Drop every name that pointed at `flow` (called from finalize).
-    pub fn unregister_flow(&mut self, flow: FlowId) {
+    pub(super) fn unregister_flow(&mut self, flow: FlowId) {
         if let Some(names) = self.by_flow.remove(&flow) {
             for name in names {
                 self.by_name.remove(&name);
@@ -116,21 +120,21 @@ impl Default for Registry {
     }
 }
 
-pub struct RegistryStore {
+pub(crate) struct RegistryStore {
     inner: std::sync::Mutex<Registry>,
     max_names: u32,
 }
 
 impl RegistryStore {
     /// `max_registry_names == 0` → unlimited.
-    pub fn new(max_registry_names: u32) -> Self {
+    pub(crate) fn new(max_registry_names: u32) -> Self {
         Self {
             inner: std::sync::Mutex::new(Registry::new()),
             max_names: max_registry_names,
         }
     }
 
-    pub fn register(
+    pub(crate) fn register(
         &self,
         name: RegistryName,
         cap: CapId,
@@ -151,19 +155,19 @@ impl RegistryStore {
         Ok(table.register(name, cap, flow))
     }
 
-    pub fn whereis(&self, name: &str) -> Result<Option<CapId>, RuntimeError> {
+    pub(crate) fn whereis(&self, name: &str) -> Result<Option<CapId>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "RegistryStore::whereis")?.whereis(name))
     }
 
-    pub fn target(&self, name: &str) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn target(&self, name: &str) -> Result<Option<FlowId>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "RegistryStore::target")?.target(name))
     }
 
-    pub fn unregister(&self, name: &str) -> Result<bool, RuntimeError> {
+    pub(crate) fn unregister(&self, name: &str) -> Result<bool, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "RegistryStore::unregister")?.unregister(name))
     }
 
-    pub fn unregister_flow(&self, flow: FlowId) -> Result<(), RuntimeError> {
+    pub(crate) fn unregister_flow(&self, flow: FlowId) -> Result<(), RuntimeError> {
         sync_lock::lock(&self.inner, "RegistryStore::unregister_flow")?.unregister_flow(flow);
         Ok(())
     }
