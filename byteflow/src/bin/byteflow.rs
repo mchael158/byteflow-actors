@@ -1,3 +1,6 @@
+//! `byteflow` command-line tool: verify, disassemble, assemble and run `.bf`
+//! modules, and pack the built-in demos. Run `byteflow help` for usage.
+
 use std::env;
 use std::fs;
 use std::io::{self, IsTerminal};

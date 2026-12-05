@@ -1,6 +1,10 @@
 //! Map bytecode [`OutboundHop::node`](crate::OutboundHop) values to socket
 //! peers. Byteflow does not run a cluster; the embedder owns routing.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 
