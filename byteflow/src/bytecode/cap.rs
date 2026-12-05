@@ -14,6 +14,10 @@
 //!   rights it does not already hold — that is where S7 closes: a
 //!   [`NativeMask`] only shrinks, never grows, on any code path.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

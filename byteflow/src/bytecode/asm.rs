@@ -3,6 +3,10 @@
 //! This is not a language. Each line is a directive or one [`Instruction`]
 //! in the same shape [`Instruction`]'s `Display` already prints.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use super::chunk::{Chunk, FunctionDef};
 use super::format::module_abi;
 use super::instruction::Instruction;
