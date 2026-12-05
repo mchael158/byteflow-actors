@@ -4,6 +4,38 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scheduler (soundness):** the work-stealing run queue no longer has
+  undefined behaviour when a stealer stalls while the owner's ring wraps.
+  The stealer read its slot before the CAS that decides ownership, so it
+  could race with the owner rewriting that slot, or materialise a `Box` the
+  owner had already freed (Miri reported both). Slots are now `AtomicPtr`s
+  of the already-boxed flows: the speculative read is an atomic load and a
+  losing stealer never turns the pointer back into a `Box`. No extra
+  allocation. Covered by loom model checking and Miri in CI.
+
+### Changed
+
+- **Logging:** diagnostic call sites build their message lazily
+  (`format_args!`), so nothing is formatted or allocated per spawn, hop or
+  finalize unless `BYTEFLOW_LOG`, a `LogSink` or a `tracing` subscriber
+  will receive it.
+- **JIT:** an integer opcode the compare lowering does not know now fails
+  the trace (interpreter fallback) instead of panicking.
+
+### Added
+
+- **`tracing` feature:** runtime diagnostics are also emitted as `tracing`
+  events with target `byteflow`. Off by default; the default build still
+  depends on `getrandom` only.
+- **Verification in CI:** loom model checking and Miri for the run queue,
+  `cargo-fuzz` targets for decode/verify, assembler round trip, wire frames
+  and sandboxed execution (`byteflow/fuzz/`), `cargo-deny`,
+  `cargo-semver-checks`, a public-API snapshot (`byteflow/public-api.txt`),
+  coverage, PR benchmark comparison, and a tag-driven release workflow with
+  crates.io Trusted Publishing.
+
 ## [0.9.27] — 2026-12-04
 
 ### Added

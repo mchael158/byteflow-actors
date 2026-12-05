@@ -297,6 +297,17 @@ published ABI, but the Rust API still changes between minor versions. The
 CHANGELOG marks breaking changes. Default features build on Rust 1.88 or
 newer, and CI tests Linux, Windows and macOS.
 
+Beyond unit and integration tests, CI model-checks the lock-free run queue
+with [loom](https://docs.rs/loom), runs it under Miri, fuzzes every
+untrusted-input path (decoder, verifier, assembler, wire frames, sandboxed
+execution; see [`fuzz/`](fuzz)), checks dependencies with
+`cargo-deny`, and guards the public API with `cargo-semver-checks` and a
+checked-in API snapshot.
+
+Optional features: `jit` (Cranelift trace JIT) and `tracing` (mirror the
+runtime's diagnostics as [`tracing`](https://docs.rs/tracing) events under
+target `byteflow`). The default build depends on `getrandom` only.
+
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/mchael158/byteflow-actors/blob/main/CONTRIBUTING.md),
