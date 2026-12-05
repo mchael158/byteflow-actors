@@ -23,7 +23,7 @@ pub(crate) const INJECTOR_BATCH: usize = 32;
 
 /// Outcome of a steal attempt.
 #[derive(Debug)]
-pub enum Steal<T> {
+pub(crate) enum Steal<T> {
     Empty,
     Success(T),
     /// Lost the race with another stealer or the owner. The task is still queued.
@@ -31,12 +31,12 @@ pub enum Steal<T> {
 }
 
 /// Shared FIFO for newly spawned / externally woken flows.
-pub struct Injector<T> {
+pub(crate) struct Injector<T> {
     inner: Mutex<VecDeque<T>>,
 }
 
 impl<T> Injector<T> {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Injector {
             inner: Mutex::new(VecDeque::with_capacity(INJECTOR_BATCH)),
         }
@@ -44,7 +44,7 @@ impl<T> Injector<T> {
 
     /// Enqueue `task`. A poisoned injector is cleared first, so `task` joins
     /// the flows that were already queued instead of being dropped.
-    pub fn push(&self, task: T) {
+    pub(crate) fn push(&self, task: T) {
         self.lock_queue("Injector::push").push_back(task);
     }
 
@@ -52,7 +52,7 @@ impl<T> Injector<T> {
     ///
     /// A poisoned lock is cleared. Flows already in the deque come out in
     /// FIFO order instead of staying trapped until process exit.
-    pub fn steal_batch(&self, limit: usize) -> Vec<T> {
+    pub(crate) fn steal_batch(&self, limit: usize) -> Vec<T> {
         if limit == 0 {
             return Vec::new();
         }
@@ -103,16 +103,17 @@ impl<T> Default for Injector<T> {
     }
 }
 
-/// Per-worker Chase-Lev deque. One OS thread owns [`Self::push`] / [`Self::pop`];
-/// peers steal via [`Stealer`].
+/// Per-worker Chase-Lev deque of boxed tasks. One OS thread owns
+/// [`Self::push`] / [`Self::pop`]; peers steal via [`Stealer`].
 ///
 /// Owner pop is LIFO (the task just pushed). Steal takes the oldest task.
-pub struct Worker<T> {
+/// Tasks are `Box<T>` so a slot is a single atomic pointer (see `chase_lev`).
+pub(super) struct Worker<T> {
     queue: Arc<LocalQueue<T>>,
 }
 
 impl<T> Worker<T> {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Worker {
             queue: Arc::new(LocalQueue::new()),
         }
@@ -120,20 +121,20 @@ impl<T> Worker<T> {
 
     /// `Err(task)` means the local ring is full. The caller spills onto the injector.
     #[must_use = "a full local deque returns the task"]
-    pub fn push(&self, task: T) -> Result<(), T> {
+    pub(super) fn push(&self, task: Box<T>) -> Result<(), Box<T>> {
         self.queue.push(task)
     }
 
-    pub fn pop(&self) -> Option<T> {
+    pub(super) fn pop(&self) -> Option<Box<T>> {
         self.queue.pop()
     }
 
     /// `true` when a stealer or the owner might still observe a task.
-    pub fn has_tasks(&self) -> bool {
+    pub(super) fn has_tasks(&self) -> bool {
         self.queue.has_tasks()
     }
 
-    pub fn stealer(&self) -> Stealer<T> {
+    pub(super) fn stealer(&self) -> Stealer<T> {
         Stealer {
             queue: Arc::clone(&self.queue),
         }
@@ -141,16 +142,16 @@ impl<T> Worker<T> {
 }
 
 /// Handle for stealing work from another worker's local queue.
-pub struct Stealer<T> {
+pub(crate) struct Stealer<T> {
     queue: Arc<LocalQueue<T>>,
 }
 
 impl<T> Stealer<T> {
-    pub fn steal(&self) -> Steal<T> {
+    pub(crate) fn steal(&self) -> Steal<Box<T>> {
         self.queue.steal()
     }
 
-    pub(crate) fn drain(&self) -> Vec<T> {
+    pub(crate) fn drain(&self) -> Vec<Box<T>> {
         let mut out = Vec::new();
         loop {
             match self.steal() {
@@ -215,10 +216,10 @@ mod tests {
     fn owner_pops_newest_stealer_takes_oldest() {
         let w = Worker::new();
         let s = w.stealer();
-        assert!(w.push(10u32).is_ok());
-        assert!(w.push(20).is_ok());
-        assert_eq!(w.pop(), Some(20));
-        assert!(matches!(s.steal(), Steal::Success(10)));
+        assert!(w.push(Box::new(10u32)).is_ok());
+        assert!(w.push(Box::new(20)).is_ok());
+        assert_eq!(w.pop().map(|b| *b), Some(20));
+        assert!(matches!(s.steal(), Steal::Success(b) if *b == 10));
         assert!(matches!(s.steal(), Steal::Empty));
     }
 
@@ -227,7 +228,7 @@ mod tests {
         let w = Worker::<u32>::new();
         let mut n = 0u32;
         loop {
-            if w.push(n).is_err() {
+            if w.push(Box::new(n)).is_err() {
                 break;
             }
             n += 1;
@@ -235,13 +236,13 @@ mod tests {
         }
         assert_eq!(n, super::chase_lev::LOCAL_CAP as u32);
         assert!(w.pop().is_some());
-        assert!(w.push(n).is_ok());
+        assert!(w.push(Box::new(n)).is_ok());
     }
 
     #[test]
     fn owner_and_thieves_conserve_every_task() {
         const N: u32 = 2_000;
-        let worker: Worker<Box<u32>> = Worker::new();
+        let worker: Worker<u32> = Worker::new();
         let done = Arc::new(AtomicBool::new(false));
         let stolen = Arc::new(Mutex::new(Vec::new()));
         let mut joins = Vec::new();
