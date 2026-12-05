@@ -189,7 +189,7 @@ fn place(cursor: u64, when: u64) -> (usize, usize) {
 /// and one slot of level `n` spans 256 slots of level `n - 1`. Insert touches
 /// one bucket. The timer thread sleeps until the earliest deadline, then
 /// opens only the buckets that have reached it.
-pub struct TimerWheel {
+pub(crate) struct TimerWheel {
     wheel: Mutex<Wheel>,
     cvar: Condvar,
     shutdown: Mutex<bool>,
@@ -233,7 +233,7 @@ fn farthest_deadline(now: Instant) -> Instant {
 }
 
 impl TimerWheel {
-    pub fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         Arc::new(TimerWheel {
             wheel: Mutex::new(Wheel::new()),
             cvar: Condvar::new(),
@@ -243,7 +243,7 @@ impl TimerWheel {
 
     /// `Err` returns the flow. The wheel lock was poisoned, so the sleeper
     /// was not stored and must be finalized by the caller.
-    pub fn schedule_sleep(&self, delay: Duration, flow: Box<Flow>) -> Result<(), Box<Flow>> {
+    pub(crate) fn schedule_sleep(&self, delay: Duration, flow: Box<Flow>) -> Result<(), Box<Flow>> {
         let entry = TimerEntry {
             deadline: deadline_from_now(delay),
             payload: TimerPayload::WakeSleeper(flow),
@@ -266,7 +266,7 @@ impl TimerWheel {
     /// Arm a `ReceiveTimeout` deadline for the park identified by `epoch`.
     /// Obtain `epoch` from the [`Mailbox::park`] call that installed the
     /// wait — never fabricate or reuse one.
-    pub fn schedule_receive_timeout(
+    pub(crate) fn schedule_receive_timeout(
         &self,
         delay: Duration,
         pid: FlowId,
@@ -300,7 +300,7 @@ impl TimerWheel {
         }
     }
 
-    pub fn shutdown(&self) {
+    pub(crate) fn shutdown(&self) {
         match sync_lock::lock(&self.shutdown, "TimerWheel::shutdown") {
             Ok(mut flag) => *flag = true,
             Err(e) => report_fault(e),
@@ -328,7 +328,7 @@ impl TimerWheel {
     /// itself never runs flow code.
     ///
     /// Mutex poison → [`report_fault`] and exit the drive loop (fail-closed).
-    pub fn drive(self: &Arc<Self>, shared: &super::runtime::Shared) {
+    pub(crate) fn drive(self: &Arc<Self>, shared: &super::runtime::Shared) {
         loop {
             let due = {
                 let mut wheel = match sync_lock::lock(&self.wheel, "TimerWheel::drive") {
