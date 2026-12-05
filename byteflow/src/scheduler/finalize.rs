@@ -27,18 +27,18 @@ use super::sync_lock;
 ///
 /// When set on a flow, **that** flow receives a [`crate::TAG_SYS_EXIT`] hop
 /// instead of being killed when a linked peer exits (including `Normal`).
-pub struct TrapExitFlags {
+pub(crate) struct TrapExitFlags {
     inner: Mutex<HashSet<FlowId>>,
 }
 
 impl TrapExitFlags {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             inner: Mutex::new(HashSet::new()),
         }
     }
 
-    pub fn set(&self, id: FlowId, enabled: bool) -> Result<(), RuntimeError> {
+    pub(crate) fn set(&self, id: FlowId, enabled: bool) -> Result<(), RuntimeError> {
         let mut set = sync_lock::lock(&self.inner, "TrapExitFlags::set")?;
         if enabled {
             set.insert(id);
@@ -48,11 +48,11 @@ impl TrapExitFlags {
         Ok(())
     }
 
-    pub fn is_enabled(&self, id: FlowId) -> Result<bool, RuntimeError> {
+    pub(crate) fn is_enabled(&self, id: FlowId) -> Result<bool, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "TrapExitFlags::is_enabled")?.contains(&id))
     }
 
-    pub fn clear(&self, id: FlowId) -> Result<(), RuntimeError> {
+    pub(crate) fn clear(&self, id: FlowId) -> Result<(), RuntimeError> {
         sync_lock::lock(&self.inner, "TrapExitFlags::clear")?.remove(&id);
         Ok(())
     }
@@ -65,23 +65,23 @@ impl Default for TrapExitFlags {
 }
 
 /// Kill / linked-exit signal consumed at the start of a worker quantum.
-pub struct KillSignals {
+pub(crate) struct KillSignals {
     inner: Mutex<HashMap<FlowId, FlowExitReason>>,
 }
 
 impl KillSignals {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             inner: Mutex::new(HashMap::new()),
         }
     }
 
-    pub fn set(&self, id: FlowId, reason: FlowExitReason) -> Result<(), RuntimeError> {
+    pub(crate) fn set(&self, id: FlowId, reason: FlowExitReason) -> Result<(), RuntimeError> {
         sync_lock::lock(&self.inner, "KillSignals::set")?.insert(id, reason);
         Ok(())
     }
 
-    pub fn take(&self, id: FlowId) -> Result<Option<FlowExitReason>, RuntimeError> {
+    pub(crate) fn take(&self, id: FlowId) -> Result<Option<FlowExitReason>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "KillSignals::take")?.remove(&id))
     }
 }
@@ -173,27 +173,27 @@ pub(crate) fn finalize_if_killed_waiting_send(
 }
 
 /// sender FlowId → target FlowId whose mailbox holds a `WAITING_SEND`.
-pub struct WaitingSendIndex {
+pub(crate) struct WaitingSendIndex {
     inner: Mutex<HashMap<FlowId, FlowId>>,
 }
 
 impl WaitingSendIndex {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             inner: Mutex::new(HashMap::new()),
         }
     }
 
-    pub fn insert(&self, sender: FlowId, target: FlowId) -> Result<(), RuntimeError> {
+    pub(crate) fn insert(&self, sender: FlowId, target: FlowId) -> Result<(), RuntimeError> {
         sync_lock::lock(&self.inner, "WaitingSendIndex::insert")?.insert(sender, target);
         Ok(())
     }
 
-    pub fn remove(&self, sender: FlowId) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn remove(&self, sender: FlowId) -> Result<Option<FlowId>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "WaitingSendIndex::remove")?.remove(&sender))
     }
 
-    pub fn get(&self, sender: FlowId) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn get(&self, sender: FlowId) -> Result<Option<FlowId>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "WaitingSendIndex::get")?
             .get(&sender)
             .copied())
@@ -227,7 +227,7 @@ impl std::fmt::Display for AskInsertError {
     }
 }
 
-pub struct AskWaitIndex {
+pub(crate) struct AskWaitIndex {
     inner: Mutex<AskWaitInner>,
     /// `0` = unlimited.
     max: usize,
@@ -241,7 +241,7 @@ struct AskWaitInner {
 
 impl AskWaitIndex {
     /// `max_ask_waits == 0` → unlimited outstanding waits.
-    pub fn new(max_ask_waits: u32) -> Self {
+    pub(crate) fn new(max_ask_waits: u32) -> Self {
         Self {
             inner: Mutex::new(AskWaitInner {
                 by_asker: HashMap::new(),
@@ -252,7 +252,7 @@ impl AskWaitIndex {
         }
     }
 
-    pub fn insert(
+    pub(crate) fn insert(
         &self,
         asker: FlowId,
         target: FlowId,
@@ -274,7 +274,7 @@ impl AskWaitIndex {
         Ok(Ok(()))
     }
 
-    pub fn remove_asker(&self, asker: FlowId) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn remove_asker(&self, asker: FlowId) -> Result<Option<FlowId>, RuntimeError> {
         let mut g = sync_lock::lock(&self.inner, "AskWaitIndex::remove_asker")?;
         g.request_ids.remove(&asker);
         let Some(target) = g.by_asker.remove(&asker) else {
@@ -294,12 +294,12 @@ impl AskWaitIndex {
     /// Used by `park_ask` after `park_filter` to close the race where
     /// [`take_waiters_of`] removes the asker while they are still between
     /// `insert` and park (`take_parked` was still `None`).
-    pub fn target_of(&self, asker: FlowId) -> Result<Option<FlowId>, RuntimeError> {
+    pub(crate) fn target_of(&self, asker: FlowId) -> Result<Option<FlowId>, RuntimeError> {
         let g = sync_lock::lock(&self.inner, "AskWaitIndex::target_of")?;
         Ok(g.by_asker.get(&asker).copied())
     }
 
-    pub fn take_waiters_of(&self, target: FlowId) -> Result<Vec<FlowId>, RuntimeError> {
+    pub(crate) fn take_waiters_of(&self, target: FlowId) -> Result<Vec<FlowId>, RuntimeError> {
         let mut g = sync_lock::lock(&self.inner, "AskWaitIndex::take_waiters_of")?;
         let Some(set) = g.by_target.remove(&target) else {
             return Ok(Vec::new());
@@ -381,7 +381,7 @@ fn finalize_one(shared: &Shared, mut pending: PendingExit, work: &mut Vec<Pendin
 
     log::info_sink(
         shared.log_sink.as_ref(),
-        format!(
+        format_args!(
             "finalize flow#{id} reason={reason} outcome={:?}",
             pending.outcome
         ),
