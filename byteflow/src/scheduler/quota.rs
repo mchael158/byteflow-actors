@@ -12,6 +12,10 @@
 //! All three fail *closed*: exhausting a budget aborts the instruction
 //! (error / trap), never degrades silently into unlimited behaviour.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -65,7 +69,7 @@ impl Default for QuotaConfig {
     }
 }
 
-pub struct TokenBucket {
+pub(super) struct TokenBucket {
     capacity: i64,
     tokens: AtomicI64,
     refill_per_sec: i64,
@@ -73,7 +77,7 @@ pub struct TokenBucket {
 }
 
 impl TokenBucket {
-    pub fn new(capacity: i64, refill_per_sec: i64) -> Self {
+    pub(super) fn new(capacity: i64, refill_per_sec: i64) -> Self {
         Self {
             capacity,
             tokens: AtomicI64::new(capacity),
@@ -107,7 +111,7 @@ impl TokenBucket {
     }
 
     /// True and consume one token iff one was available.
-    pub fn try_consume(&self) -> bool {
+    pub(super) fn try_consume(&self) -> bool {
         if self.refill().is_err() {
             return false;
         }
@@ -130,7 +134,7 @@ impl TokenBucket {
     ///
     /// A credit that does not fit stays at `i64::MAX`. Wrapping would make
     /// the bucket look empty and refuse every later spawn or send.
-    pub fn credit(&self, extra: i64) {
+    pub(super) fn credit(&self, extra: i64) {
         if extra <= 0 {
             return;
         }
@@ -382,18 +386,18 @@ impl FlowQuota {
 }
 
 /// Live-flow quota directory so ADMIN top-up can find a running flow.
-pub struct QuotaTable {
+pub(crate) struct QuotaTable {
     inner: Mutex<std::collections::HashMap<u64, Arc<FlowQuota>>>,
 }
 
 impl QuotaTable {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             inner: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
-    pub fn insert(
+    pub(crate) fn insert(
         &self,
         id: super::process::FlowId,
         quota: Arc<FlowQuota>,
@@ -402,13 +406,16 @@ impl QuotaTable {
         Ok(())
     }
 
-    pub fn get(&self, id: super::process::FlowId) -> Result<Option<Arc<FlowQuota>>, RuntimeError> {
+    pub(crate) fn get(
+        &self,
+        id: super::process::FlowId,
+    ) -> Result<Option<Arc<FlowQuota>>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "QuotaTable::get")?
             .get(&id.as_u64())
             .cloned())
     }
 
-    pub fn remove(
+    pub(crate) fn remove(
         &self,
         id: super::process::FlowId,
     ) -> Result<Option<Arc<FlowQuota>>, RuntimeError> {
