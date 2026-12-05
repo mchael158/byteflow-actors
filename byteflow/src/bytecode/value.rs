@@ -1,3 +1,7 @@
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::fmt;
 use std::sync::Arc;
 

@@ -1,6 +1,10 @@
 //! Supervisor restart policy (shared by bytecode `SetRestartPolicy` and host
 //! [`crate::Supervisor`] / [`crate::ChildSpec`]).
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 /// Restart policy consulted when a supervised flow terminates.
 ///
 /// Bytecode [`super::Opcode::SetRestartPolicy`] encodes:

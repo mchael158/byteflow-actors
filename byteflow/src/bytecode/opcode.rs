@@ -13,6 +13,10 @@
 //! indexed directly by discriminant, with no bounds check in release builds
 //! (enforced instead at decode/verification time, see [`crate::verify`]).
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 /// A single Byteflow opcode.
 ///
 /// Numeric values are part of the stable on-disk ABI (`byteflow-bytecode`
