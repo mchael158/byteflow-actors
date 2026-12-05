@@ -6,13 +6,17 @@
 //! stalls every other Flow on that worker. Slow I/O belongs in a dedicated
 //! Flow (`Send`/`Receive`), not here.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::sync::Arc;
 
 use crate::bytecode::{Cap, CapRights, NativeIdx, NativeMask, RevocationCell, Value};
 
 use super::fault::Fault;
 
-pub use super::fault::NativeCallError;
+pub(super) use super::fault::NativeCallError;
 
 /// Result type for a native function.
 pub type NativeResult = Result<Value, Fault>;
@@ -75,7 +79,7 @@ impl NativeTable {
 
 /// Highest index [`NativeTableBuilder::register_at`] will allocate.
 /// A `u32` index would otherwise resize the slot `Vec` to `index + 1`.
-pub const MAX_NATIVE_SLOTS: usize = 4096;
+pub(super) const MAX_NATIVE_SLOTS: usize = 4096;
 
 /// Host error while building a [`NativeTable`] (duplicate name, occupied slot,
 /// or an index past `MAX_NATIVE_SLOTS`).

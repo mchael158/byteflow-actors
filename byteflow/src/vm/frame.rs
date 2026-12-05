@@ -1,7 +1,7 @@
 use crate::bytecode::Value;
 
 /// Register operands are `u8`, so a frame's register file cannot exceed this.
-pub const MAX_REGISTERS: usize = u8::MAX as usize + 1;
+pub(super) const MAX_REGISTERS: usize = u8::MAX as usize + 1;
 
 /// One activation record. Register windows are per-frame (not a single
 /// global register file), so recursive/re-entrant calls can't clobber a
@@ -9,7 +9,7 @@ pub const MAX_REGISTERS: usize = u8::MAX as usize + 1;
 /// acceptable for v0 and is the first thing `byteflow-jit` would optimise
 /// away (e.g. via a shared, growable register stack) in design notes §28-29.
 #[derive(Debug)]
-pub struct Frame {
+pub(super) struct Frame {
     function: u32,
     pc: usize,
     registers: Vec<Value>,
@@ -24,7 +24,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn new(function: u32, num_registers: u8, dest_reg: Option<u8>) -> Self {
+    pub(super) fn new(function: u32, num_registers: u8, dest_reg: Option<u8>) -> Self {
         debug_assert!((num_registers as usize) <= MAX_REGISTERS);
         Frame {
             function,
