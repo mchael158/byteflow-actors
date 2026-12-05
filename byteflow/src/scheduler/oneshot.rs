@@ -97,7 +97,7 @@ fn collect<T>(slot: &mut Slot<T>) -> Option<Result<T, RuntimeError>> {
 /// "still running" and "completed with an error", and this is exactly the
 /// distinction a caller must not fumble.
 #[derive(Debug)]
-pub enum JoinState<T> {
+pub(crate) enum JoinState<T> {
     /// The flow terminated and this is its value.
     Ready(T),
     /// The bound elapsed with the flow still running. The receiver is intact
@@ -116,11 +116,11 @@ pub struct Sender<T> {
     sent: bool,
 }
 
-pub struct Receiver<T> {
+pub(crate) struct Receiver<T> {
     inner: Arc<Inner<T>>,
 }
 
-pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
+pub(crate) fn channel<T>() -> (Sender<T>, Receiver<T>) {
     let inner = Arc::new(Inner {
         slot: Mutex::new(Slot::Pending),
         cvar: Condvar::new(),
@@ -196,7 +196,7 @@ impl<T> Receiver<T> {
     /// The building block for embedders that own their own loop and cannot
     /// hand a thread over to a blocking call: poll, do other work, poll
     /// again. Costs one uncontended mutex acquisition.
-    pub fn try_join(&self) -> Result<JoinState<T>, RuntimeError> {
+    pub(crate) fn try_join(&self) -> Result<JoinState<T>, RuntimeError> {
         let mut slot = sync_lock::lock(&self.inner.slot, "oneshot::try_join")?;
         match collect(&mut slot) {
             Some(result) => result.map(JoinState::Ready),
@@ -216,7 +216,7 @@ impl<T> Receiver<T> {
     /// in testing and unbounded in production. Anchoring on an absolute
     /// deadline and recomputing the remainder makes the bound hold no
     /// matter how many times the wait is interrupted.
-    pub fn join_deadline(&self, deadline: Instant) -> Result<JoinState<T>, RuntimeError> {
+    pub(crate) fn join_deadline(&self, deadline: Instant) -> Result<JoinState<T>, RuntimeError> {
         let mut slot = sync_lock::lock(&self.inner.slot, "oneshot::join_deadline")?;
         loop {
             if let Some(result) = collect(&mut slot) {
@@ -244,7 +244,7 @@ impl<T> Receiver<T> {
     }
 
     /// [`Receiver::join_deadline`] with the deadline measured from now.
-    pub fn join_timeout(&self, timeout: Duration) -> Result<JoinState<T>, RuntimeError> {
+    pub(crate) fn join_timeout(&self, timeout: Duration) -> Result<JoinState<T>, RuntimeError> {
         match Instant::now().checked_add(timeout) {
             Some(deadline) => self.join_deadline(deadline),
             // `Instant + Duration` panics on overflow. A timeout that runs
@@ -265,7 +265,7 @@ impl<T> Receiver<T> {
     /// oneshot mutex is poisoned. Never blocks on a value that can no longer
     /// arrive — but *does* block indefinitely on a flow that is merely slow,
     /// which is why [`Receiver::join_timeout`] exists.
-    pub fn join(self) -> Result<T, RuntimeError> {
+    pub(crate) fn join(self) -> Result<T, RuntimeError> {
         self.wait_forever()
     }
 
