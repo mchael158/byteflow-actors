@@ -8,6 +8,10 @@
 //! The embedder still owns routing (`OutboundHop::node`), TLS, auth, and
 //! retries. See [`crate::docs::remote_transport`].
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 pub mod router;
 
 use std::collections::HashMap;
@@ -23,11 +27,11 @@ use crate::encode_frame;
 use crate::scheduler::{DistributionBridge, RemoteFrameError};
 
 fn transport_info(msg: impl std::fmt::Display) {
-    crate::log::info(format!("transport: {msg}"));
+    crate::log::info(format_args!("transport: {msg}"));
 }
 
 fn transport_debug(msg: impl std::fmt::Display) {
-    crate::log::debug(format!("transport: {msg}"));
+    crate::log::debug(format_args!("transport: {msg}"));
 }
 
 /// Default cap on one length-prefixed payload (typical mailbox byte budget).
@@ -261,7 +265,9 @@ fn pump_bridge_to_routed_channel(
                 let peer = match router::resolve_hop_peer(&hop, router.as_ref()) {
                     Ok(p) => p,
                     Err(e) => {
-                        transport_info(format!("node resolve failed; stopping outbound pump: {e}"));
+                        transport_info(format_args!(
+                            "node resolve failed; stopping outbound pump: {e}"
+                        ));
                         break;
                     }
                 };
@@ -273,14 +279,16 @@ fn pump_bridge_to_routed_channel(
                         Err(_) => break,
                     },
                     Err(e) => {
-                        transport_info(format!("encode_frame failed; stopping outbound pump: {e}"));
+                        transport_info(format_args!(
+                            "encode_frame failed; stopping outbound pump: {e}"
+                        ));
                         break;
                     }
                 }
             }
             Ok(None) => {}
             Err(e) => {
-                transport_info(format!("bridge recv failed: {e}"));
+                transport_info(format_args!("bridge recv failed: {e}"));
                 break;
             }
         }
@@ -328,7 +336,7 @@ fn run_tcp_routed_writer(
                     }
                 }
                 Err(e) => {
-                    transport_debug(format!("connect {peer} failed: {e}"));
+                    transport_debug(format_args!("connect {peer} failed: {e}"));
                     retry_frame = Some((peer, bytes));
                     thread::sleep(Duration::from_millis(100));
                     continue;
@@ -342,7 +350,7 @@ fn run_tcp_routed_writer(
         };
 
         if let Err(e) = write_wire_frame(active, &bytes, max_wire) {
-            transport_info(format!("write to {peer} failed: {e}"));
+            transport_info(format_args!("write to {peer} failed: {e}"));
             retry_frame = Some((peer, bytes));
             stream = None;
             connected_peer = None;
@@ -528,19 +536,19 @@ where
                 let registry = Arc::clone(&registry);
                 let stop_session = Arc::clone(&stop);
                 let Ok(guard) = SessionGuard::try_start(sessions, max_sessions) else {
-                    transport_info(format!(
+                    transport_info(format_args!(
                         "inbound session limit ({max_sessions}) reached; refusing {peer}"
                     ));
                     let _ = stream.shutdown(Shutdown::Both);
                     continue;
                 };
                 if apply_socket_timeouts(&stream, read_timeout, write_timeout).is_err() {
-                    transport_info(format!("inbound {peer}: set socket timeouts failed"));
+                    transport_info(format_args!("inbound {peer}: set socket timeouts failed"));
                     let _ = stream.shutdown(Shutdown::Both);
                     continue;
                 }
                 let Some(session_id) = registry.register(&stream) else {
-                    transport_info(format!("inbound {peer}: session registry failed"));
+                    transport_info(format_args!("inbound {peer}: session registry failed"));
                     let _ = stream.shutdown(Shutdown::Both);
                     continue;
                 };
@@ -556,7 +564,7 @@ where
                         if let Err(e) =
                             serve_tcp_connection(stream, &*deliver, max_wire, stop_session)
                         {
-                            transport_info(format!("session from {peer} ended: {e}"));
+                            transport_info(format_args!("session from {peer} ended: {e}"));
                         }
                     })
                     .is_err()
@@ -681,7 +689,7 @@ where
             return Ok(());
         }
         if let Err(e) = deliver(&frame) {
-            transport_info(format!("deliver_frame failed: {e}"));
+            transport_info(format_args!("deliver_frame failed: {e}"));
             return Err(TransportError::Deliver(e));
         }
     }
