@@ -48,6 +48,10 @@
 //! Prefer shared tags in [`TAG_REQ`] / [`TAG_REP`] / …; mint ids with [`Fn::hop_fresh`](crate::Fn::hop_fresh)
 //! when correlating multiple in-flight hops on one flow.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use crate::natives::std_native;
 use crate::{Chunk, Program};
 

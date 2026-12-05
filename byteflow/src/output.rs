@@ -4,6 +4,10 @@
 //! default is [`NullSink`] so a library load is silent. CLI demos pass
 //! [`StdoutSink`].
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use crate::bytecode::Value;
 
 /// Receives `print` native arguments. Must not panic.

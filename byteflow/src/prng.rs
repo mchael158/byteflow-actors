@@ -3,6 +3,10 @@
 //! Used by integration tests (`tests/properties_*`) and CapTable stress
 //! suites. Not for CapId entropy — see [`crate::entropy`].
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 /// Odd multiplier from Vigna's xorshift64*. It is applied to the returned
 /// word only; folding it into the state would collapse the period.
 const STAR: u64 = 0x2545_F491_4F6C_DD1D;

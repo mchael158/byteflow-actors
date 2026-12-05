@@ -35,6 +35,10 @@
 //! register. One-arg unpacking uses `CallNativeFrom ra, rb, native`
 //! (`r[a] = native(r[b])`), which leaves the source `Message` in place.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};

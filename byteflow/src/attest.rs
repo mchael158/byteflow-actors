@@ -10,6 +10,10 @@
 //! stored from the previous `DefaultHasher` expansion will not match and
 //! must be recomputed.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::fmt;
 
 use crate::bytecode::{decode, Chunk, FormatError};

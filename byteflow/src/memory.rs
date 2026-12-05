@@ -29,6 +29,10 @@
 //! [`RuntimeConfig::max_runtime_bytes`](crate::RuntimeConfig) is therefore a
 //! runtime-managed accounting ceiling, not a global allocator sandbox.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use core::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
