@@ -1,0 +1,47 @@
+[package]
+name = "byteflow-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+byteflow = { package = "byteflow-actors", path = ".." }
+
+# Standalone: not a member of the parent workspace (nightly + sanitizers only).
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "decode_verify"
+path = "fuzz_targets/decode_verify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "asm_roundtrip"
+path = "fuzz_targets/asm_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_frame"
+path = "fuzz_targets/wire_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sandbox_execute"
+path = "fuzz_targets/sandbox_execute.rs"
+test = false
+doc = false
+bench = false

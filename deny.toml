@@ -1,0 +1,48 @@
+# cargo-deny policy: https://embarkstudios.github.io/cargo-deny/
+# CI runs `cargo deny check` on every pull request (see .github/workflows/ci.yml).
+
+[graph]
+# Check what users can actually build: every feature, every platform.
+all-features = true
+
+[advisories]
+# Fail on any RustSec advisory (vulnerability, unsound, or unmaintained crate
+# we depend on directly). Ignore an advisory only with a reason and a date.
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+version = 2
+# Byteflow is MIT OR Apache-2.0; everything it links must be compatible.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Two versions of one crate bloat builds; warn so it gets noticed in review.
+multiple-versions = "warn"
+wildcards = "deny"
+# The default build promises one runtime dependency. Anything below that
+# would show up here first.
+deny = []
+skip = []
+skip-tree = [
+    # Dev-only / model-checking trees: never linked into user binaries.
+    { crate = "criterion", reason = "dev-dependency (benches)" },
+    { crate = "loom", reason = "only under --cfg loom (CI model checking)" },
+]
+
+[sources]
+# Only crates.io; no git dependencies or alternate registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
