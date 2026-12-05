@@ -1,5 +1,9 @@
 //! Shared JIT state for the M:N runtime (cache + hot counters, lock-free execution path).
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::Chunk;
