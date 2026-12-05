@@ -6,6 +6,10 @@
 //! [`crate::TAG_SYS_EXIT`] hop. Propagation is cooperative — see
 //! [`super::finalize`].
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -24,7 +28,7 @@ pub struct LinkId(pub(crate) u64);
 
 /// Bytecode sentinel: the peer exited while the link was being armed and
 /// finalize already propagated that exit. Not a row in [`LinkTable`].
-pub const CONSUMED_LINK_ID: u64 = 0;
+pub(super) const CONSUMED_LINK_ID: u64 = 0;
 
 /// Bytecode stores [`LinkId`] as [`crate::Value::Int`]; never mint past this.
 const MAX_LINK_ID: u64 = i64::MAX as u64;
@@ -73,14 +77,14 @@ struct Link {
 /// Three maps stay in lockstep: `links` is the record, `pairs` is the
 /// uniqueness index (canonical `(min, max)`), `by_flow` is adjacency so
 /// finalize is O(degree) instead of a full-table scan.
-pub struct LinkTable {
+pub(super) struct LinkTable {
     links: HashMap<LinkId, Link>,
     pairs: HashMap<(FlowId, FlowId), LinkId>,
     by_flow: HashMap<FlowId, Vec<LinkId>>,
 }
 
 impl LinkTable {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             links: HashMap::new(),
             pairs: HashMap::new(),
@@ -89,7 +93,7 @@ impl LinkTable {
     }
 
     #[inline]
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.links.len()
     }
 
@@ -103,7 +107,7 @@ impl LinkTable {
     }
 
     #[inline]
-    pub fn has_pair(&self, a: FlowId, b: FlowId) -> bool {
+    pub(super) fn has_pair(&self, a: FlowId, b: FlowId) -> bool {
         a != b && self.pairs.contains_key(&Self::pair_key(a, b))
     }
 
@@ -138,7 +142,7 @@ impl LinkTable {
     }
 
     #[cfg(test)]
-    pub fn link(&mut self, a: FlowId, b: FlowId) -> Result<LinkId, LifecycleError> {
+    pub(crate) fn link(&mut self, a: FlowId, b: FlowId) -> Result<LinkId, LifecycleError> {
         if a == b {
             return Err(LifecycleError::SelfRelation);
         }
@@ -153,7 +157,7 @@ impl LinkTable {
         Ok(id)
     }
 
-    pub fn unlink_owned(&mut self, owner: FlowId, id: LinkId) -> Result<(), LifecycleError> {
+    pub(super) fn unlink_owned(&mut self, owner: FlowId, id: LinkId) -> Result<(), LifecycleError> {
         match self.links.get(&id) {
             Some(link) if link.a == owner || link.b == owner => {
                 let _ = self.unlink_id(id);
@@ -168,7 +172,7 @@ impl LinkTable {
     ///
     /// Order is by [`LinkId`] so finalize propagation is deterministic
     /// (same discipline as [`super::monitor::MonitorTable::notify_target_exit`]).
-    pub fn remove_links_of(&mut self, target: FlowId) -> Vec<(LinkId, FlowId)> {
+    pub(super) fn remove_links_of(&mut self, target: FlowId) -> Vec<(LinkId, FlowId)> {
         let Some(ids) = self.by_flow.remove(&target) else {
             return Vec::new();
         };
@@ -204,14 +208,14 @@ pub(crate) enum LinkOutcome {
 }
 
 /// Fail-closed wrapper; process-wide link quota lives here (`table.len()`).
-pub struct LinkStore {
+pub(crate) struct LinkStore {
     inner: std::sync::Mutex<LinkTable>,
     max_links: u32,
 }
 
 impl LinkStore {
     /// `max_links == 0` → unlimited.
-    pub fn new(max_links: u32) -> Self {
+    pub(crate) fn new(max_links: u32) -> Self {
         Self {
             inner: std::sync::Mutex::new(LinkTable::new()),
             max_links,
@@ -220,7 +224,7 @@ impl LinkStore {
 
     /// Insert without a liveness check (unit tests).
     #[cfg(test)]
-    pub fn link(
+    pub(crate) fn link(
         &self,
         a: FlowId,
         b: FlowId,
@@ -243,7 +247,7 @@ impl LinkStore {
     /// - the link is already gone → [`LinkOutcome::Consumed`]. Finalize
     ///   delivered the exit; the caller must not fail the survivor again
     ///   and must not hand out the removed id.
-    pub fn link_if_live<F>(
+    pub(crate) fn link_if_live<F>(
         &self,
         a: FlowId,
         b: FlowId,
@@ -315,7 +319,7 @@ impl LinkStore {
             .is_some())
     }
 
-    pub fn unlink_owned(
+    pub(crate) fn unlink_owned(
         &self,
         owner: FlowId,
         id: LinkId,
@@ -323,7 +327,10 @@ impl LinkStore {
         Ok(sync_lock::lock(&self.inner, "LinkStore::unlink_owned")?.unlink_owned(owner, id))
     }
 
-    pub fn remove_links_of(&self, target: FlowId) -> Result<Vec<(LinkId, FlowId)>, RuntimeError> {
+    pub(crate) fn remove_links_of(
+        &self,
+        target: FlowId,
+    ) -> Result<Vec<(LinkId, FlowId)>, RuntimeError> {
         Ok(sync_lock::lock(&self.inner, "LinkStore::remove_links_of")?.remove_links_of(target))
     }
 }
