@@ -41,7 +41,7 @@ impl From<ConfinedSpawnError> for super::error::SpawnError {
 /// `parent_cap` is the parent's self-authority. Child rights come only from
 /// [`Cap::attenuate`] — no second grant path. `child_cell` must already be
 /// bound in the Cap table for `new_child_id`.
-pub fn exec_spawn_authority(
+pub(super) fn exec_spawn_authority(
     parent_cap: &Cap,
     parent_cell: &RevocationCell,
     parent_quota: &FlowQuota,

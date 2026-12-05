@@ -10,6 +10,10 @@
 //! Isolation is **in-process**. Native code and the host remain inside the
 //! same trust boundary — see `docs/sandbox/limitations.md`.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::sync::Arc;
@@ -306,7 +310,7 @@ pub trait SecurityAuditSink: Send + Sync + std::fmt::Debug + 'static {
 }
 
 /// Default capacity for the async audit queue between workers and the sink.
-pub const DEFAULT_AUDIT_QUEUE: usize = 1024;
+pub(super) const DEFAULT_AUDIT_QUEUE: usize = 1024;
 
 /// Join handle for the audit dispatcher started by [`wrap_audit_sink`].
 pub(crate) struct AuditWorkerHandle {
