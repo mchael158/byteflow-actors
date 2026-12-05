@@ -1,3 +1,6 @@
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
 #![allow(unsafe_code)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -43,32 +46,32 @@ struct RegVal {
 }
 
 /// Maps bytecode register indices to Cranelift SSA values for the current trace.
-pub struct RegisterMap {
+pub(super) struct RegisterMap {
     values: Vec<Option<RegVal>>,
 }
 
 impl RegisterMap {
-    pub fn new(registers: usize) -> Self {
+    pub(super) fn new(registers: usize) -> Self {
         Self {
             values: vec![None; registers],
         }
     }
 
-    pub fn get(&self, reg: usize) -> Option<ClifValue> {
+    pub(super) fn get(&self, reg: usize) -> Option<ClifValue> {
         self.values
             .get(reg)
             .and_then(|slot| slot.as_ref().map(|v| v.value))
     }
 
-    pub fn set(&mut self, reg: usize, value: ClifValue) {
+    pub(super) fn set(&mut self, reg: usize, value: ClifValue) {
         self.define(reg, value, SlotTag::Int);
     }
 
-    pub fn set_bool(&mut self, reg: usize, value: ClifValue) {
+    pub(super) fn set_bool(&mut self, reg: usize, value: ClifValue) {
         self.define(reg, value, SlotTag::Bool);
     }
 
-    pub fn set_float(&mut self, reg: usize, value: ClifValue) {
+    pub(super) fn set_float(&mut self, reg: usize, value: ClifValue) {
         self.define(reg, value, SlotTag::Float);
     }
 
@@ -104,7 +107,7 @@ impl RegisterMap {
             .map(|v| v.tag)
     }
 
-    pub fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.values.fill(None);
     }
 }
@@ -316,7 +319,14 @@ impl<'a> TraceCompiler<'a> {
             .map_err(|e| CompileError::Module(e.to_string()))?;
 
         let code = self.module.get_finalized_function(func_id);
-        let entry: JitEntry = unsafe { std::mem::transmute(code) };
+        // SAFETY: `code` is the finalized machine code of `func_id`, declared
+        // above with exactly one pointer-sized parameter and no return value,
+        // using the target's default calling convention, which is the C ABI
+        // (`extern "C"`) on every host Cranelift-native supports. That matches
+        // `JitEntry = unsafe extern "C" fn(*mut JitFrame)`. `JITModule` never
+        // frees finalized code (we never call `free_memory`), so the pointer
+        // stays valid for the life of the process.
+        let entry: JitEntry = unsafe { std::mem::transmute::<*const u8, JitEntry>(code) };
 
         Ok(CompiledTrace { span, entry })
     }
@@ -673,31 +683,20 @@ fn emit_instruction(
                     Opcode::Add => builder.ins().iadd(lhs, rhs),
                     Opcode::Sub => builder.ins().isub(lhs, rhs),
                     Opcode::Mul => builder.ins().imul(lhs, rhs),
-                    Opcode::Eq => {
-                        let cmp = builder.ins().icmp(
-                            cranelift_codegen::ir::condcodes::IntCC::Equal,
-                            lhs,
-                            rhs,
-                        );
+                    op => {
+                        use cranelift_codegen::ir::condcodes::IntCC;
+                        let cc = match op {
+                            Opcode::Eq => IntCC::Equal,
+                            Opcode::Lt => IntCC::SignedLessThan,
+                            Opcode::Le => IntCC::SignedLessThanOrEqual,
+                            // The outer arm admits only the six opcodes above;
+                            // fail the trace (interpreter fallback) rather than
+                            // panic if that list and this one ever drift.
+                            _ => return Err(CompileError::UnsupportedOpcode { opcode: op, pc }),
+                        };
+                        let cmp = builder.ins().icmp(cc, lhs, rhs);
                         bool_as_i64(builder, cmp)
                     }
-                    Opcode::Lt => {
-                        let cmp = builder.ins().icmp(
-                            cranelift_codegen::ir::condcodes::IntCC::SignedLessThan,
-                            lhs,
-                            rhs,
-                        );
-                        bool_as_i64(builder, cmp)
-                    }
-                    Opcode::Le => {
-                        let cmp = builder.ins().icmp(
-                            cranelift_codegen::ir::condcodes::IntCC::SignedLessThanOrEqual,
-                            lhs,
-                            rhs,
-                        );
-                        bool_as_i64(builder, cmp)
-                    }
-                    _ => unreachable!(),
                 }
             };
             if produces_bool {

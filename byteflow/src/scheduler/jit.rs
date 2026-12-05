@@ -9,7 +9,7 @@ use super::process::Flow;
 use super::runtime::Shared;
 
 /// Run one scheduling quantum, using the shared JIT runtime when enabled.
-pub fn run_flow_quantum(flow: &mut Flow, shared: &Shared, budget: u32) -> VmResult {
+pub(super) fn run_flow_quantum(flow: &mut Flow, shared: &Shared, budget: u32) -> VmResult {
     let Some(jit) = shared.jit.as_ref() else {
         return flow.vm.run(budget);
     };
@@ -17,6 +17,6 @@ pub fn run_flow_quantum(flow: &mut Flow, shared: &Shared, budget: u32) -> VmResu
 }
 
 /// Construct the runtime-wide JIT state when enabled in config.
-pub fn new_runtime(chunk: Arc<crate::Chunk>, hot_threshold: u32) -> Arc<JitRuntime> {
+pub(super) fn new_runtime(chunk: Arc<crate::Chunk>, hot_threshold: u32) -> Arc<JitRuntime> {
     Arc::new(JitRuntime::new(chunk, hot_threshold))
 }

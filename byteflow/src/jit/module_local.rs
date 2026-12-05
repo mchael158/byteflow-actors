@@ -20,7 +20,7 @@ fn create_module() -> Result<cranelift_jit::JITModule, CompileError> {
 }
 
 /// Run `f` against this worker thread's JIT module (lazy init).
-pub fn with_jit_module<R>(
+pub(super) fn with_jit_module<R>(
     f: impl FnOnce(&mut cranelift_jit::JITModule) -> Result<R, CompileError>,
 ) -> Result<R, CompileError> {
     TLS_MODULE.with(|cell| {

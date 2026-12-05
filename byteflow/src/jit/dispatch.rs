@@ -1,4 +1,8 @@
 //! Execute compiled traces and map exits back to VM state.
+
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
 #![allow(unsafe_code)]
 
 use std::sync::Arc;
@@ -369,6 +373,16 @@ fn run_compiled_trace_with_tags(
         as_float: [0; 4],
         entry_as_float: tags.as_float,
     };
+    // SAFETY: `entry` came from `TraceCompiler::compile`, which only emits
+    // code that reads and writes through the `JitFrame` it is given, at the
+    // `repr(C)` offsets in `frame.rs` (checked by its layout tests). Every raw
+    // pointer in `frame` borrows a local of this function that outlives the
+    // call: `slots` (`slots.len()` registers, `register_count` of them live),
+    // `call_stack` (`MAX_JIT_CALL_DEPTH` records) and `spill`
+    // (`stride * MAX_JIT_CALL_DEPTH` slots). The trace bounds-checks its call
+    // depth against `MAX_JIT_CALL_DEPTH` before indexing either array, and
+    // the verifier has already checked every register index against
+    // `register_count`. `budget` caps the instructions it may run.
     unsafe { (entry)(&mut frame) };
     let spent = budget.saturating_sub(frame.budget);
     let ret = JitReturn {
