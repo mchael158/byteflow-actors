@@ -54,8 +54,15 @@ cranelift-frontend = { version = "0.136.3", optional = true }
 cranelift-jit = { version = "0.136.3", optional = true }
 cranelift-module = { version = "0.136.3", optional = true }
 cranelift-native = { version = "0.136.3", optional = true }
+tracing = { version = "0.1.41", optional = true, default-features = false, features = ["std"] }
+
+# Model checker for the lock-free run queue; only compiled under `--cfg loom`.
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
 
 [features]
+# Mirror runtime diagnostics as `tracing` events (target `byteflow`).
+tracing = ["dep:tracing"]
 jit = [
     "dep:cranelift-codegen",
     "dep:cranelift-frontend",
@@ -72,19 +79,17 @@ name = "runtime"
 harness = false
 
 [[test]]
+name = "tracing_events"
+path = "tests/tracing_events.rs"
+required-features = ["tracing"]
+
+[[test]]
 name = "jit_differential"
 path = "tests/jit_differential.rs"
 required-features = ["jit"]
 
-[lints.rust]
-unsafe_code = "deny"
-
-[lints.clippy]
-unwrap_used = "deny"
-expect_used = "deny"
-# Clippy otherwise suggests converting `match` into unwrap_or / unwrap_or_default.
-manual_unwrap_or = "allow"
-manual_unwrap_or_default = "allow"
+[lints]
+workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
