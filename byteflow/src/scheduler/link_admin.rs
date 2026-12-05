@@ -4,6 +4,10 @@
 //! rights) and succeeded if the target existed — knowing the id was enough.
 //! Now: the Cap must target that exact flow and carry the matching right.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use crate::bytecode::{Cap, CapRights, CapTarget, RevocationCell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

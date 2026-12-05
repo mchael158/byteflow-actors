@@ -12,6 +12,10 @@
 //! **Panic is a runtime bug, not an error-handling mechanism.** Device faults
 //! kill actors; scheduler faults are explicit and fail-closed.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 

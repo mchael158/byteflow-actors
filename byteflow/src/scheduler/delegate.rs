@@ -38,6 +38,10 @@
 //! “grant NATIVE”. Specifying a mask without holding [`CapRights::NATIVE`]
 //! is rejected as [`DelegateError::SourceLacksNative`].
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use crate::bytecode::{Cap, CapRights, NativeMask, RevocationCell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
