@@ -9,6 +9,10 @@
 //! target through a Cap; the worker resolves Cap → FlowId before calling
 //! here. Caps are revoked on exit; FlowIds are never reused.
 
+// Docs ratchet: public items here predate `missing_docs`. Delete this
+// allow once they are documented; new files get the lint by default.
+#![allow(missing_docs)]
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -141,14 +145,14 @@ struct MonitorEntry {
 ///
 /// `by_owner` / `by_target` are adjacency indexes so owner-exit and
 /// `DOWN` delivery are O(degree), not a full-table scan.
-pub struct MonitorTable {
+pub(super) struct MonitorTable {
     monitors: HashMap<MonitorRef, MonitorEntry>,
     by_owner: HashMap<FlowId, Vec<MonitorRef>>,
     by_target: HashMap<FlowId, Vec<MonitorRef>>,
 }
 
 impl MonitorTable {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             monitors: HashMap::new(),
             by_owner: HashMap::new(),
@@ -157,7 +161,7 @@ impl MonitorTable {
     }
 
     #[inline]
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.monitors.len()
     }
 
@@ -189,14 +193,18 @@ impl MonitorTable {
     }
 
     #[cfg(test)]
-    pub fn create(&mut self, owner: FlowId, target: FlowId) -> Result<MonitorRef, RuntimeError> {
+    pub(crate) fn create(
+        &mut self,
+        owner: FlowId,
+        target: FlowId,
+    ) -> Result<MonitorRef, RuntimeError> {
         let monitor = try_next_monitor_id()?;
         self.insert(monitor, owner, target);
         Ok(monitor)
     }
 
     /// Remove `monitor` only if `owner` still owns it.
-    pub fn remove_owned(
+    pub(super) fn remove_owned(
         &mut self,
         owner: FlowId,
         monitor: MonitorRef,
@@ -212,7 +220,7 @@ impl MonitorTable {
     }
 
     /// Drop every monitor whose **owner** is `flow` (owner exited).
-    pub fn remove_owned_by(&mut self, owner: FlowId) {
+    pub(super) fn remove_owned_by(&mut self, owner: FlowId) {
         let Some(ids) = self.by_owner.remove(&owner) else {
             return;
         };
@@ -224,7 +232,11 @@ impl MonitorTable {
     }
 
     /// Collect `DOWN` events for monitors watching `target`, then drop them.
-    pub fn notify_target_exit(&mut self, target: FlowId, reason: FlowExitReason) -> Vec<DownEvent> {
+    pub(super) fn notify_target_exit(
+        &mut self,
+        target: FlowId,
+        reason: FlowExitReason,
+    ) -> Vec<DownEvent> {
         let Some(ids) = self.by_target.remove(&target) else {
             return Vec::new();
         };
@@ -255,21 +267,21 @@ impl Default for MonitorTable {
 /// Fail-closed wrapper around [`MonitorTable`].
 ///
 /// Process-wide monitor quota lives here (`table.len()` under the same lock).
-pub struct MonitorStore {
+pub(crate) struct MonitorStore {
     inner: std::sync::Mutex<MonitorTable>,
     max_monitors: u32,
 }
 
 impl MonitorStore {
     /// `max_monitors == 0` → unlimited.
-    pub fn new(max_monitors: u32) -> Self {
+    pub(crate) fn new(max_monitors: u32) -> Self {
         Self {
             inner: std::sync::Mutex::new(MonitorTable::new()),
             max_monitors,
         }
     }
 
-    pub fn create(
+    pub(crate) fn create(
         &self,
         owner: FlowId,
         target: FlowId,
@@ -285,7 +297,7 @@ impl MonitorStore {
         Ok(Ok(monitor))
     }
 
-    pub fn remove_owned(
+    pub(crate) fn remove_owned(
         &self,
         owner: FlowId,
         monitor: MonitorRef,
@@ -296,12 +308,12 @@ impl MonitorStore {
         )
     }
 
-    pub fn remove_owned_by(&self, owner: FlowId) -> Result<(), RuntimeError> {
+    pub(crate) fn remove_owned_by(&self, owner: FlowId) -> Result<(), RuntimeError> {
         sync_lock::lock(&self.inner, "MonitorStore::remove_owned_by")?.remove_owned_by(owner);
         Ok(())
     }
 
-    pub fn notify_target_exit(
+    pub(crate) fn notify_target_exit(
         &self,
         target: FlowId,
         reason: FlowExitReason,
