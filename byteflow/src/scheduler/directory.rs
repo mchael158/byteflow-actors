@@ -36,12 +36,12 @@ const SHARDS: usize = 64;
 const SHARD_MASK: usize = SHARDS - 1;
 
 /// Runtime-wide registry of live flows' mailboxes.
-pub struct Directory {
+pub(crate) struct Directory {
     shards: Vec<Mutex<HashMap<FlowId, Arc<Mailbox>>>>,
 }
 
 impl Directory {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut shards = Vec::with_capacity(SHARDS);
         for _ in 0..SHARDS {
             shards.push(Mutex::new(HashMap::with_capacity(32)));
@@ -55,7 +55,7 @@ impl Directory {
     }
 
     /// Insert a freshly spawned flow. Duplicate id → [`RuntimeError::DuplicateFlowId`].
-    pub fn register(&self, id: FlowId, mailbox: Arc<Mailbox>) -> Result<(), RuntimeError> {
+    pub(crate) fn register(&self, id: FlowId, mailbox: Arc<Mailbox>) -> Result<(), RuntimeError> {
         let mut shard = sync_lock::lock(self.shard_for(id), "Directory::register")?;
         if shard.contains_key(&id) {
             return Err(RuntimeError::DuplicateFlowId);
@@ -65,13 +65,13 @@ impl Directory {
     }
 
     /// Remove a flow after finalize. Missing id is a no-op (idempotent).
-    pub fn unregister(&self, id: FlowId) -> Result<(), RuntimeError> {
+    pub(crate) fn unregister(&self, id: FlowId) -> Result<(), RuntimeError> {
         sync_lock::lock(self.shard_for(id), "Directory::unregister")?.remove(&id);
         Ok(())
     }
 
     /// Lookup for delivery. `Ok(None)` means the flow is gone (or never lived).
-    pub fn lookup(&self, id: FlowId) -> Result<Option<Arc<Mailbox>>, RuntimeError> {
+    pub(crate) fn lookup(&self, id: FlowId) -> Result<Option<Arc<Mailbox>>, RuntimeError> {
         Ok(sync_lock::lock(self.shard_for(id), "Directory::lookup")?
             .get(&id)
             .cloned())
@@ -97,7 +97,7 @@ impl Directory {
     ///
     /// On mutex poison, reports the fault and returns the partial sum so far
     /// (lower bound). **Do not** use for `max_flows` admission.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         let mut n = 0;
         for s in &self.shards {
             match sync_lock::lock(s, "Directory::len") {
