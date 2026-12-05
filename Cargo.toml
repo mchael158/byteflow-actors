@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["byteflow"]
+# Fuzz targets need nightly + libFuzzer; they live in their own workspace.
+exclude = ["byteflow/fuzz"]
 
 [workspace.package]
 version = "0.9.27"
@@ -9,6 +11,28 @@ rust-version = "1.88"
 authors = ["Byteflow Contributors"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mchael158/byteflow-actors.git"
+
+# One lint policy for every crate in the workspace (`[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+# Every `unsafe` block and `unsafe fn` states why it is sound.
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+# Leftover debugging must not ship.
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+# Clippy otherwise suggests converting `match` into unwrap_or / unwrap_or_default.
+manual_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
 
 [profile.release]
 opt-level = 3
