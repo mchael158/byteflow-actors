@@ -4,6 +4,8 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+## [0.9.29] — 2026-12-31
+
 ### Fixed
 
 - **Scheduler (fairness):** flows that never finish no longer starve the
