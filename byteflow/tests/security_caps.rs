@@ -32,9 +32,20 @@ fn tiny_config() -> RuntimeConfig {
     }
 }
 
+/// `main` waits for a hop that never comes, so it is alive for as long as a
+/// test needs a Cap to it.
+fn parked_main() -> byteflow::Chunk {
+    let mut p = Program::new("parked");
+    p.function("main", 0, |f| {
+        let hop = f.receive();
+        f.return_(hop);
+    });
+    p.build()
+}
+
 #[test]
 fn cap_from_runtime_a_cannot_register_in_runtime_b() -> Result<(), Box<dyn std::error::Error>> {
-    let chunk = samples::add_forty_two();
+    let chunk = parked_main();
     let rt_a = Runtime::with_config(chunk.clone(), tiny_config())?;
     let rt_b = Runtime::with_config(chunk, tiny_config())?;
     let h = rt_a.spawn(0, &[])?;
@@ -43,7 +54,6 @@ fn cap_from_runtime_a_cannot_register_in_runtime_b() -> Result<(), Box<dyn std::
         rt_b.register_name("svc", cap),
         Err(LifecycleError::InvalidCapability)
     );
-    let _ = h.join();
     rt_a.shutdown();
     rt_b.shutdown();
     Ok(())
@@ -51,14 +61,10 @@ fn cap_from_runtime_a_cannot_register_in_runtime_b() -> Result<(), Box<dyn std::
 
 #[test]
 fn cap_revoked_after_holder_flow_exits() -> Result<(), Box<dyn std::error::Error>> {
-    let mut p = Program::new("cap-revoke");
-    p.function("main", 0, |f| {
-        let z = f.load_i32(0);
-        f.return_(z);
-    });
-    let rt = Runtime::with_config(p.build(), tiny_config())?;
+    let rt = Runtime::with_config(parked_main(), tiny_config())?;
     let h = rt.spawn(0, &[])?;
     let cap = rt.mint_cap(h.id())?;
+    rt.kill(h.id())?;
     let _ = h.join();
     assert_eq!(
         rt.register_name("svc", cap),

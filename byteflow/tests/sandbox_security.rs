@@ -53,10 +53,21 @@ fn capability_id_uses_128_bits() -> Result<(), String> {
     Ok(())
 }
 
+/// `main` waits for a hop that never comes, so it is alive for as long as a
+/// test needs a Cap to it.
+fn parked_main() -> byteflow::Chunk {
+    let mut p = Program::new("parked");
+    p.function("main", 0, |f| {
+        let hop = f.receive();
+        f.return_(hop);
+    });
+    p.build()
+}
+
 #[test]
 fn capability_rejects_wrong_holder() -> Result<(), Box<dyn std::error::Error>> {
     // Cross-runtime CapId is not authority: Cap minted in A cannot register in B.
-    let chunk = tiny_main();
+    let chunk = parked_main();
     let rt_a = Runtime::with_config(chunk.clone(), tiny_config(1))?;
     let rt_b = Runtime::with_config(chunk, tiny_config(1))?;
     let h = rt_a.spawn(0, &[])?;
@@ -65,7 +76,6 @@ fn capability_rejects_wrong_holder() -> Result<(), Box<dyn std::error::Error>> {
         rt_b.register_name("svc", cap),
         Err(byteflow::LifecycleError::InvalidCapability)
     );
-    let _ = h.join();
     rt_a.shutdown();
     rt_b.shutdown();
     Ok(())
