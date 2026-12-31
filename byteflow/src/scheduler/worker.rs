@@ -41,9 +41,7 @@ mod hop;
 
 use self::delivery::*;
 use self::hop::*;
-pub(crate) use self::hop::{
-    authenticate_host_outgoing_message, mint_host_request_id,
-};
+pub(crate) use self::hop::{authenticate_host_outgoing_message, mint_host_request_id};
 
 thread_local! {
     /// True while this OS thread is executing inside a Byteflow worker loop.
@@ -81,15 +79,29 @@ pub(super) fn is_on_worker() -> bool {
 /// flow's bug cannot take the OS thread down (see `Fault` docs).
 pub(super) fn run_worker(shared: Arc<Shared>, local: LocalDeque<Flow>) {
     let _on_worker = WorkerGuard::enter();
+    let mut turn = 0u32;
     while !shared.shutdown.load(Ordering::Acquire) {
-        match find_work(&shared, &local) {
+        turn = turn.wrapping_add(1);
+        match find_work(&shared, &local, turn) {
             Some(flow) => drive_process(&shared, &local, flow),
             None => wait_for_work(&shared),
         }
     }
 }
 
-fn find_work(shared: &Shared, local: &LocalDeque<Flow>) -> Option<Box<Flow>> {
+/// Every this many turns a worker serves the oldest waiting flow instead of
+/// the newest local one. Prime, so it does not fall in step with a periodic
+/// workload (Go's scheduler uses the same value).
+const FAIRNESS_INTERVAL: u32 = 61;
+
+fn find_work(shared: &Shared, local: &LocalDeque<Flow>, turn: u32) -> Option<Box<Flow>> {
+    if turn.is_multiple_of(FAIRNESS_INTERVAL) {
+        let local_first = (turn / FAIRNESS_INTERVAL).is_multiple_of(2);
+        if let Some(flow) = take_oldest(shared, local, local_first) {
+            return Some(flow);
+        }
+    }
+
     if let Some(flow) = local.pop() {
         return Some(flow);
     }
@@ -118,6 +130,26 @@ fn find_work(shared: &Shared, local: &LocalDeque<Flow>) -> Option<Box<Flow>> {
     }
 
     None
+}
+
+/// The flow that has waited longest, from the injector or from the bottom of
+/// this worker's deque; the other queue is the fallback.
+///
+/// Owner pop is LIFO and comes before the injector, so flows that keep
+/// requeuing themselves or waking each other would otherwise hold the worker
+/// forever. The two queues alternate so that neither can starve the other.
+fn take_oldest(shared: &Shared, local: &LocalDeque<Flow>, local_first: bool) -> Option<Box<Flow>> {
+    let from_injector = || shared.injector.steal_batch(1).pop();
+    // A lost race means a peer took the task, so it is not starving.
+    let from_local = || match local.stealer().steal() {
+        Steal::Success(flow) => Some(flow),
+        Steal::Empty | Steal::Retry => None,
+    };
+    if local_first {
+        from_local().or_else(from_injector)
+    } else {
+        from_injector().or_else(from_local)
+    }
 }
 
 /// Pull a batch off the injector. The oldest task runs now; the rest land
@@ -285,8 +317,9 @@ fn drive_process(shared: &Arc<Shared>, local: &LocalDeque<Flow>, mut flow: Box<F
                 flow.metrics.reschedules.fetch_add(1, Ordering::Relaxed);
                 // Owner pop is LIFO. Pushing here when siblings are already
                 // queued would run this flow again and leave them waiting.
-                // An empty deque has nobody to cut in front of, so the same
-                // worker resumes it without a trip through the injector.
+                // With an empty deque the same worker resumes it without a
+                // trip through the injector; `FAIRNESS_INTERVAL` bounds how
+                // long that can keep injector flows waiting.
                 if local.has_tasks() {
                     enqueue_flow(shared, flow);
                     wake_workers(shared);

@@ -492,7 +492,7 @@ pub fn named_service() -> Chunk {
         f.return_(out);
         f.bind(miss);
         // Sleep (not Yield): Yield re-queues on the local worker deque and
-        // can starve the injector, so the server would never register.
+        // would only delay the server, which has yet to register.
         let ms = f.load_i32(1);
         f.sleep(ms);
         f.jump(retry);

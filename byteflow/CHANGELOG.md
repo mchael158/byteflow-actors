@@ -4,6 +4,16 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scheduler (fairness):** flows that never finish no longer starve the
+  rest once they occupy every worker. A worker took the newest flow of its
+  own deque before looking anywhere else, so a flow that kept yielding, or
+  two flows that kept waking each other, held it forever. Every 61st turn
+  now serves the oldest waiting flow, alternating between the global queue
+  and the worker's own deque. Regression test:
+  `tests/scheduler_fairness.rs`.
+
 ## [0.9.28] — 2026-12-05
 
 ### Fixed
