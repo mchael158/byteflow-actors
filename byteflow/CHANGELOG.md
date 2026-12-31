@@ -4,6 +4,23 @@ All notable changes to **byteflow-actors** are documented here.
 
 ## [Unreleased]
 
+## [0.9.30] — 2026-12-31
+
+### Fixed
+
+- **Supervisor (hang):** `Supervisor::shutdown`, and dropping a
+  `Supervisor`, could block forever. The stop signal was sent without the
+  lock the supervisor thread waits with, so it was lost if it arrived just
+  before that thread went to sleep.
+- **Runtime (hang):** `Runtime::shutdown` had the same defect in the timer
+  thread and could wait until the next sleeping flow was due. Regression
+  tests for both: `tests/shutdown_wakeup.rs`.
+- **Supervisor (lost restarts):** a named child that finished before the
+  supervisor had registered its name left the name taken forever. Its next
+  restart failed with `registry name already taken` and the child was
+  abandoned. `Runtime::register_name` had the same race and now returns
+  `NoSuchFlow` when the target exits meanwhile.
+
 ## [0.9.29] — 2026-12-31
 
 ### Fixed
