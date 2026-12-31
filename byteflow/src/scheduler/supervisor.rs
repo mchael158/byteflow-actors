@@ -309,8 +309,15 @@ impl Supervisor {
     }
 
     fn stop_drive(&self) {
+        // Raised under the lock the drive loop waits with. Otherwise the
+        // notify can land between its check of the flag and its wait, and
+        // `shutdown` would join a thread that never wakes.
+        let guard = sync_lock::lock(&self.inner.events, "Supervisor::stop_drive");
         self.inner.shutdown.store(true, Ordering::Release);
         self.inner.cvar.notify_all();
+        if let Err(e) = guard {
+            report_fault(e);
+        }
     }
 
     #[cfg(test)]

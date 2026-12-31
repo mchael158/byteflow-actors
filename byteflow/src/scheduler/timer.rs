@@ -305,7 +305,14 @@ impl TimerWheel {
             Ok(mut flag) => *flag = true,
             Err(e) => report_fault(e),
         }
+        // The drive loop reads the flag and starts its wait under this lock.
+        // Without it the notify can land in between and be lost until the
+        // next deadline, which may be hours away.
+        let guard = sync_lock::lock(&self.wheel, "TimerWheel::shutdown/notify");
         self.cvar.notify_all();
+        if let Err(e) = guard {
+            report_fault(e);
+        }
     }
 
     /// Take every sleeper out of the wheel. Receive-timeout entries are
