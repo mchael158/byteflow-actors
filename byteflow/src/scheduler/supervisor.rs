@@ -431,7 +431,11 @@ fn register_child_name(inner: &Inner, id: FlowId, name: &str) -> Result<(), Spaw
         .registry
         .register(super::registry::RegistryName::from(name), cap, id)
     {
-        Ok(Ok(())) => Ok(()),
+        Ok(Ok(())) => {
+            // The child runs since before it has a name and may be gone.
+            super::finalize::sweep_if_gone(&inner.spawner.shared, id);
+            Ok(())
+        }
         Ok(Err(super::error::LifecycleError::AlreadyRegistered)) => Err(SpawnError::NameTaken {
             name: name.to_string(),
         }),
@@ -1045,6 +1049,23 @@ mod tests {
         );
         sup.shutdown();
         rt.shutdown();
+        Ok(())
+    }
+
+    /// A child can finish before the supervisor names it. Its exit has
+    /// already swept the registry by then, so nobody else would free the name.
+    #[test]
+    fn naming_a_finished_child_does_not_keep_the_name() -> Result<(), Box<dyn std::error::Error>> {
+        let rt = tiny_runtime(ok_chunk())?;
+        let sup = Supervisor::new(rt.spawner())?;
+        let handle = rt.spawn(0, &[])?;
+        let id = handle.id();
+        assert!(matches!(handle.join(), FlowOutcome::Completed(_)));
+        register_child_name(&sup.inner, id, "svc")?;
+        let kept = rt.whereis("svc")?;
+        sup.shutdown();
+        rt.shutdown();
+        assert!(kept.is_none(), "a dead flow still owns the name");
         Ok(())
     }
 

@@ -183,6 +183,9 @@ impl Runtime {
             cap,
             target,
         ) {
+            Ok(Ok(())) if crate::scheduler::finalize::sweep_if_gone(&self.shared, target) => {
+                Err(crate::scheduler::error::LifecycleError::NoSuchFlow(target))
+            }
             Ok(inner) => inner,
             Err(e) => Err(self.unavailable(e)),
         }

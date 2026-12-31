@@ -517,6 +517,30 @@ fn finalize_one(shared: &Shared, mut pending: PendingExit, work: &mut Vec<Pendin
     }
 }
 
+/// Free what was registered for `id` if it has already exited; `true` if so.
+///
+/// Call it after registering a name for *another* flow. [`finalize_one`]
+/// leaves the directory before it sweeps the registry, so a flow still
+/// listed here has that sweep ahead of it, and one no longer listed may have
+/// it behind: the name would then belong to a dead flow forever.
+pub(crate) fn sweep_if_gone(shared: &Shared, id: FlowId) -> bool {
+    match shared.directory.lookup(id) {
+        Ok(Some(_)) => return false,
+        Ok(None) => {}
+        Err(e) => {
+            report_fault(e);
+            return false;
+        }
+    }
+    if let Err(e) = shared.registry.unregister_flow(id) {
+        report_fault(e);
+    }
+    if let Err(e) = shared.caps.revoke_flow(id) {
+        report_fault(e);
+    }
+    true
+}
+
 pub(crate) fn deliver_down(shared: &Shared, event: DownEvent) {
     let hop = Value::Message(Message::down(
         event.monitor.as_u64(),
